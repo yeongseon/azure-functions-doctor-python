@@ -1,8 +1,17 @@
 # Azure Functions Doctor
 
-Validate Azure Functions Python v2 projects before they fail in local runtime or CI.
+Diagnose Azure Functions Python v2 project configuration before deployment.
 
-`azure-functions-doctor` is a diagnostics CLI and API that checks required project health signals, reports optional operational guidance, and returns deterministic exit codes for automation.
+`azure-functions-doctor` inspects project files, dependency declarations, target
+configuration and local development tools. Findings explain what a selected
+rule detected and what to change; table, JSON, SARIF and JUnit output support
+local use and CI.
+
+**Start here: [create a broken project, fix the finding, rerun clean](getting-started.md).**
+
+Doctor does not start the Functions Host, invoke your functions, or investigate
+arbitrary exceptions in a running app. Keep Host tests and application tests:
+a clean scan is evidence about the selected rules, not proof the app will run.
 
 ## Why teams use it
 
@@ -16,8 +25,8 @@ Validate Azure Functions Python v2 projects before they fail in local runtime or
 Install and run in the current project:
 
 ```bash
-python -m pip install azure-functions-doctor
-azure-functions-doctor doctor
+python -m pip install azure-functions-doctor==0.23.1
+azure-functions-doctor doctor --profile minimal --target-python 3.12 --verbose
 ```
 
 Run required-only checks in CI:
@@ -27,6 +36,17 @@ azure-functions-doctor doctor --profile minimal --format json --output doctor.js
 ```
 
 ## What it checks
+
+Choose a profile for the question you are asking:
+
+| Need | Profile | Boundary |
+| --- | --- | --- |
+| Required project checks | `minimal` | Low-noise first run; not every deploy risk |
+| Declared runtime, hosting and deploy risks | `deploy` | Reads configuration, not live Azure state |
+| Developer environment | `development` | Checks the machine running Doctor |
+| All built-in checks | `full` | Includes optional and integration guidance |
+
+See [Profile Comparison](profile_comparison.md) for exact membership.
 
 Built-in diagnostics currently include:
 
@@ -47,13 +67,16 @@ Item statuses:
 - `pass`
 - `warn` (optional check failed)
 - `fail` (required check failed)
+- `skip` (suppressed or not applicable)
 
 Exit code contract:
 
 - `0` when required checks all pass
 - `1` when any required check fails
 
-This enables direct CI usage without custom gate wrappers.
+This describes built-in defaults. Display severity and gate policy are separate;
+handlers and trusted custom rules can override defaults. See
+[Diagnostics](diagnostics.md) before deriving a gate from display counts.
 
 ## Feature highlights
 
@@ -116,6 +139,7 @@ def has_required_failures(path: str) -> bool:
 - [Comparison vs Official Skill](comparison.md)
 - [Troubleshooting](troubleshooting.md)
 - [FAQ](faq.md)
+- [Contributing](contributing.md) — development, testing and maintainer policies
 
 ## Typical adoption path
 
