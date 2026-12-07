@@ -176,7 +176,7 @@ v1.0.0 リリースでエイリアスが削除される前に、スクリプト�
 - ローカル実行のために Azure Functions Core Tools v4+ を推奨
 
 Doctor は Python 3.10 を対象とするプロジェクトの解析を継続し、Azure Functions
-での Python 3.10 のサポートは 2026 年 10 月に終了する予定です。Python 3.14 は
+での Python 3.10 のサポートは 2026 年 10 月に終了しました。Python 3.14 は
 GA で、Linux Consumption がサポートする最後のバージョンは Python 3.12 です。
 
 ## Documentation

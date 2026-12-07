@@ -175,7 +175,7 @@ azure-functions-doctor doctor --format json
 - 建议安装 Azure Functions Core Tools v4+ 以进行本地运行
 
 Doctor 仍可分析以 Python 3.10 为目标的项目；Azure Functions 对 Python 3.10
-的支持计划于 2026 年 10 月结束。Python 3.14 已正式发布（GA），Linux Consumption
+的支持已于 2026 年 10 月结束。Python 3.14 已正式发布（GA），Linux Consumption
 支持的最高版本仍为 Python 3.12。
 
 ## Documentation
