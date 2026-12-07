@@ -124,7 +124,6 @@ def has_required_failures(path: str) -> bool:
 - [Profile Comparison](profile_comparison.md)
 - [Runtime Hosting Matrix](runtime_hosting_matrix.md)
 - [JSON Output Contract](json_output_contract.md)
-- [Handlers](handlers.md)
 
 ### Examples
 
@@ -140,6 +139,7 @@ def has_required_failures(path: str) -> bool:
 - [Troubleshooting](troubleshooting.md)
 - [FAQ](faq.md)
 - [Contributing](contributing.md) — development, testing and maintainer policies
+- [Handlers](handlers.md) — maintainer reference under Contributing → Maintainers
 
 ## Typical adoption path
 

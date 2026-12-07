@@ -187,18 +187,8 @@ python -m pip install -r requirements.txt
 
 ### Programming model v2 check fails
 
-Make sure your app uses decorator-based v2 style:
-
-```python
-import azure.functions as func
-
-app = func.FunctionApp()
-
-
-@app.route(route="hello")
-def hello(req: func.HttpRequest) -> func.HttpResponse:
-    return func.HttpResponse("ok")
-```
+Make sure your app uses decorator-based v2 style, as in the
+[`function_app.py` example above](#2-project-shape-expected-by-the-doctor).
 
 ## 7) Use profiles intentionally
 
