@@ -64,6 +64,13 @@ pip install -e .
 
 ## Quick Start
 
+まず[失敗 → 修正 → 再検査ガイド](docs/getting-started.md)を参照してください。
+PyPI 0.23.1 で実行した例で、必須チェックの失敗は終了コード 1、修正後は 0 です。
+Doctor はプロジェクト設定を検査します。Host の実行や任意のランタイム障害の自動診断はしません。
+Doctor 自体は Python `>=3.11,<3.15`、分析対象は 3.10–3.14 です。
+Azure の対応範囲とは異なり、Linux Consumption は 3.12 までです。
+[最新の互換性ガイド](docs/supported_versions.md)を確認してください。
+
 現在のプロジェクトで doctor を実行：
 
 ```bash
