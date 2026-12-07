@@ -15,7 +15,12 @@
 
 Read this in: [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
-**Azure Functions Doctor** is the pre-deploy health gate for **Azure Functions Python v2** projects — a diagnostic CLI that catches configuration issues, missing dependencies, and environment problems before they cause runtime failures in production.
+**Azure Functions Doctor** diagnoses **Azure Functions Python v2 projects**:
+configuration problems, declared deployment risks, dependency declarations and
+developer-environment issues. Run it locally or export findings for CI.
+It does not run your app, replace the Functions Host, or automatically diagnose
+arbitrary runtime failures. A clean report means the selected checks passed,
+not that deployment or application execution is guaranteed.
 
 > **Looking for the official `azure-functions-skills` doctor?** This is an independent, offline, deterministic Python package — see [how it compares](docs/comparison.md) and when to use each.
 
@@ -107,26 +112,16 @@ pip install -e .
 
 ## Quick Start
 
-**3 minutes, install to first fixed finding.** Clone this repo (for the demo
-fixture), install, run the doctor on a project that ships a real deploy-risk
-bug, then fix what it points at:
+Start with the [fail → fix → clean rerun walkthrough](docs/getting-started.md).
+It creates a deliberately incomplete project, without cloning this repository
+or provisioning Azure resources. The walkthrough was executed with **PyPI
+0.23.1** on Python 3.11.15; the latest GitHub release, v0.23.2, was not yet on
+PyPI when checked on December 7, 2026.
 
 ```bash
-pip install azure-functions-doctor
-git clone https://github.com/yeongseon/azure-functions-doctor-python.git
-cd azure-functions-doctor-python
-
-# 1) Run the doctor on a broken fixture (dev-storage emulator leaked into infra)
-azure-functions-doctor doctor --path examples/v2/broken-dev-storage-leak
-
-# 2) Read the finding — it names the file, the risk, and the fix:
-#    Dev-storage emulator connection in deployable config (ships to production):
-#    - main.bicep
-#    Fix: provision a real storage account connection ...
-
-# 3) Fix it: point AzureWebJobsStorage at a real storage account in main.bicep,
-#    keep UseDevelopmentStorage=true only in local.settings.json. Re-run:
-#    the warning is gone; the exit code remains 0 because this check is optional.
+python -m pip install azure-functions-doctor==0.23.1
+# In your existing Python v2 project:
+azure-functions-doctor doctor --path . --profile minimal --target-python 3.12 --verbose
 ```
 
 Exit codes make it a CI gate: `0` when required checks pass, `1` on any
@@ -192,8 +187,13 @@ azure-functions-doctor doctor --target-python 3.12
 
 Use `--target-python` when the Python running `azure-functions-doctor`
 is not the same as the Python version your Function App will run on Azure.
-Python 3.10 remains accepted for analysis and is scheduled to reach Azure Functions
-end of support in October 2026; Python 3.14 is GA. Linux Consumption supports up to Python 3.12.
+Doctor itself requires Python **>=3.11,<3.15**. Its target-analysis range
+**3.10–3.14** is not Azure support certification: Python 3.10's October 2026
+support window has ended. Microsoft currently lists Python **3.11–3.14 GA**
+and **3.15 preview**; 3.15 is outside this Doctor release's support range.
+**Linux Consumption stops at Python 3.12**; newer runtimes require another
+supported hosting plan. See [Supported Versions](docs/supported_versions.md)
+for the four separate compatibility boundaries and current Microsoft sources.
 
 ### Project configuration (`pyproject.toml`)
 
@@ -243,31 +243,10 @@ pre-commit hooks.
 azure-functions-doctor doctor --path ./examples/v2/http-trigger
 ```
 
-```text
-Azure Functions Doctor
-Path: ./examples/v2/http-trigger
-
-Programming Model
-[✓] Programming model v2: Keyword '@app.|@bp.' found in source code (AST)
-
-Python Env
-[✓] Python version: Target Python: 3.12 (.python-version, >=3.10) — Tool runtime: 3.11.14
-[✓] requirements.txt: requirements.txt exists
-[✓] azure-functions package: Package 'azure-functions' declared in requirements.txt
-
-Project Structure
-[✓] host.json: host.json exists
-[✓] host.json version: host.json version is "2.0"
-
-Tooling
-[✓] Azure Functions Core Tools (func): func detected
-
-...
-
-Doctor summary:
-  0 fails, 5 warnings, 15 passed
-Exit code: 0
-```
+For captured terminal output from an installed published wheel, see the
+[quickstart's missing-host finding and clean rerun](docs/getting-started.md#3-first-run).
+Counts and warnings depend on the selected profile, local tools and project;
+do not treat a sample count as a runtime guarantee.
 
 The same command runs in CI pipelines — see [CI Integration](#ci-integration) below and [docs/deployment.md](docs/deployment.md) for details.
 
