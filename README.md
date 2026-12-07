@@ -205,7 +205,7 @@ and scoping the scan:
 [tool.azure-functions-doctor]
 # Rule ids to suppress. Suppressed rules are reported with the `skip`
 # status (never silently passed).
-ignore = ["check_application_insights", "check_core_tools"]
+ignore = ["check_app_insights", "check_func_cli"]
 
 # Extra path globs to exclude from scans, layered on top of the built-in
 # excluded directories (`.venv`, `node_modules`, `build`, ...). Globs are
