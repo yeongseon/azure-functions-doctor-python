@@ -8,6 +8,17 @@ theme:
   name: material
   logo: logo_assets/logo.png
   favicon: logo_assets/logo_favicon_16px.png
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
   features:
     - navigation.tabs
     - navigation.sections
@@ -41,7 +52,6 @@ nav:
       - Profile Comparison: profile_comparison.md
       - Runtime Hosting Matrix: runtime_hosting_matrix.md
       - JSON Output Contract: json_output_contract.md
-      - Handlers: handlers.md
   - Deployment:
       - Choose a Plan: choose-a-plan.md
       - Deploy to Azure: deployment.md
@@ -49,21 +59,28 @@ nav:
       - Basic Check: examples/basic_check.md
       - CI Integration: examples/ci_integration.md
       - Custom Rules: examples/custom_rules.md
+      - Scaffold Integration: scaffold_integration.md
+      - Optional Package Rules: optional-package-rules.md
   - API Reference: api.md
   - Reference:
       - Architecture: architecture.md
       - Supported Versions: supported_versions.md
-      - Catalog Operations: catalog_operations.md
       - Comparison vs Official Skill: comparison.md
       - Semver Policy: semver_policy.md
   - Contributing:
       - Development: development.md
       - Testing: testing.md
       - Guidelines: contributing.md
+      - Maintainers:
+          - Agent Playbook: agent-playbook.md
+          - Review Evidence: review-evidence-policy.md
+          - Rule Policy: RULE_POLICY.md
+          - Handlers: handlers.md
+          - Catalog Operations: catalog_operations.md
+          - Release Process: release_process.md
   - Troubleshooting: troubleshooting.md
   - FAQ: faq.md
   - Security: security.md
-  - Release Process: release_process.md
   - Changelog: changelog.md
 
 markdown_extensions:
