@@ -1,6 +1,8 @@
 # Getting Started
 
-This guide walks through your first successful run with `azure-functions-doctor`, explains the output model, and shows common fixes.
+Install → create a deliberately broken project → diagnose → fix → rerun.
+This is static project diagnosis, not a local Host run or an automatic runtime debugger.
+No Azure subscription, Core Tools, emulator or project dependency installation is needed.
 
 ## 1) Prerequisites
 
@@ -10,7 +12,19 @@ Before running diagnostics, confirm:
 - A local Azure Functions project (Python v2 decorators)
 - `azure-functions-doctor` installed
 
-If not installed yet, see [Installation](installation.md).
+The commands below are for a POSIX shell. Use a fresh directory, then install
+the published package into an isolated environment:
+
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install azure-functions-doctor==0.23.1
+```
+
+Verified December 7, 2026 with **PyPI 0.23.1**, Python **3.11.15**.
+GitHub's v0.23.2 release was not yet published on PyPI. The tool interpreter,
+the analyzed target and Azure's supported versions are separate:
+see [Supported Versions](supported_versions.md).
 
 ## 2) Project shape expected by the doctor
 
@@ -24,18 +38,45 @@ Azure Functions Doctor validates v2-style projects and expects signals such as:
 !!! tip
     The tool can run on incomplete projects. Failing checks are the normal way it tells you what to fix.
 
-## 3) First run
+Create `doctor-first-run/requirements.txt` containing:
 
-Run from your project root:
-
-```bash
-azure-functions-doctor doctor
+```text
+azure-functions
 ```
 
-Run against a specific path:
+Create `doctor-first-run/function_app.py` containing:
+
+```python
+import azure.functions as func
+
+app = func.FunctionApp()
+
+
+@app.route(route="hello")
+def hello(req: func.HttpRequest) -> func.HttpResponse:
+    return func.HttpResponse("ok")
+```
+
+**Deliberately omit `host.json`.** Doctor reads this source; it does not import
+or serve the app, so declaring `azure-functions` is enough for this exercise.
+
+## 3) First run
+
+Run against the incomplete directory:
 
 ```bash
-azure-functions-doctor doctor --path ./my-function-app
+azure-functions-doctor doctor --path doctor-first-run --profile minimal --target-python 3.12 --verbose
+```
+
+Actual output excerpt (the captured project was at
+`/tmp/opencode/doctor-first-run`; your absolute path will differ):
+
+```text
+Project Structure
+[✗] host.json: /tmp/opencode/doctor-first-run/host.json not found (fail)
+    ↪ fix: Add host.json to configure the Azure Functions host runtime.
+[✗] host.json version: host.json not found (fail)
+    ↪ fix: Add or correct "version": "2.0" in host.json.
 ```
 
 Use verbose mode to show fix hints:
@@ -51,6 +92,7 @@ Item-level statuses:
 - `pass`: check condition met
 - `warn`: optional check failed
 - `fail`: required check failed
+- `skip`: rule suppressed or not applicable
 
 Section-level status:
 
@@ -62,23 +104,16 @@ Exit code semantics:
 - Exit `0`: no required failures
 - Exit `1`: one or more required failures
 
-This makes CI gating straightforward.
+These are built-in defaults, not a rule for parsing every custom result.
+Gate policy is independent of display severity; see [Diagnostics](diagnostics.md).
 
 ## 5) Example output walkthrough
 
-Representative output shape:
+Actual summary from that failed run:
 
 ```text
-Azure Functions Doctor
-Path: /workspace/my-function-app
-
-Python Env
-[✓] Python version: Python 3.12.2 (>=3.10)
-[✗] requirements.txt: /workspace/my-function-app/requirements.txt not found (fail)
-[✗] azure-functions package: Package 'azure-functions' not declared in requirements.txt (fail)
-
 Doctor summary (to see all details, run azure-functions-doctor doctor -v):
-  2 fails, 1 warning, 5 passed
+  2 fails, 0 warnings, 4 passed
 Exit code: 1
 ```
 
@@ -116,6 +151,30 @@ Create a minimal host config:
 }
 ```
 
+Save that as `doctor-first-run/host.json` and rerun the same command:
+
+```bash
+azure-functions-doctor doctor --path doctor-first-run --profile minimal --target-python 3.12 --verbose
+```
+
+Actual clean-run excerpts:
+
+```text
+Project Structure
+[✓] host.json: /tmp/opencode/doctor-first-run/host.json exists
+[✓] host.json version: host.json version is "2.0"
+```
+
+```text
+Doctor summary (to see all details, run azure-functions-doctor doctor -v):
+  0 fails, 0 warnings, 6 passed
+Exit code: 0
+```
+
+You fixed the missing host configuration. This does **not** prove the function
+starts, dependencies install on Azure, bindings authenticate, or requests succeed.
+Run your Host/application tests separately and use `deploy` for broader static risks.
+
 ### No active virtual environment
 
 Create and activate one:
@@ -128,18 +187,8 @@ python -m pip install -r requirements.txt
 
 ### Programming model v2 check fails
 
-Make sure your app uses decorator-based v2 style:
-
-```python
-import azure.functions as func
-
-app = func.FunctionApp()
-
-
-@app.route(route="hello")
-def hello(req: func.HttpRequest) -> func.HttpResponse:
-    return func.HttpResponse("ok")
-```
+Make sure your app uses decorator-based v2 style, as in the
+[`function_app.py` example above](#2-project-shape-expected-by-the-doctor).
 
 ## 7) Use profiles intentionally
 
