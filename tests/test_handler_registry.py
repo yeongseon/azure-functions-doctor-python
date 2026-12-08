@@ -331,6 +331,7 @@ def test_path_exists_non_sys_executable_target() -> None:
         result = registry.handle(rule, tmp_path)
         assert result["status"] == "fail"
         assert "optional" not in result["detail"]
+        assert "missing" in result["detail"]
 
 
 def test_file_exists_missing_target() -> None:
@@ -867,6 +868,7 @@ def test_host_json_extension_bundle_v4_success() -> None:
         }
         result = registry.handle(rule, tmp_path)
         assert result["status"] == "pass"
+        assert "v4" in result["detail"]
 
 
 def _bundle_host(version: str) -> str:
