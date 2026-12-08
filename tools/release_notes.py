@@ -616,7 +616,7 @@ def _package_notes(
     )
     root = f"https://github.com/{cfg.repo}"
     compare = f"{root}/compare/{previous}...{tag}"
-    if not between or compare in original:
+    if not between:
         return
     links = ", ".join(f"[{item}]({root}/releases/tag/{item})" for item in between)
     apply_annotations(

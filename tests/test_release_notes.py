@@ -264,12 +264,21 @@ def test_unverifiable_first_contribution_fails_closed(monkeypatch: pytest.Monkey
     assert client.had_prior_contribution("someone", "v1.0.0") is True
 
 
-def test_pypi_upgrade_range_links_intervening_candidates() -> None:
+@pytest.mark.parametrize(
+    "original",
+    [
+        RP_BODY,
+        RP_BODY + "\n**Full Changelog**: https://github.com/acme/pkg/compare/v0.9.0...v1.0.1\n",
+        RP_BODY.replace("compare/v1.0.0...v1.0.1", "compare/v0.9.0...v1.0.1"),
+    ],
+    ids=["immediate-heading", "cumulative-changelog", "cumulative-heading"],
+)
+def test_pypi_upgrade_range_links_intervening_candidates(original: str) -> None:
     gh = FakeGitHub(
         tags=[("v0.9.0", "2026-01-01"), ("v1.0.0", "2026-02-01"), ("v1.0.1", "2026-02-02")]
     )
     cfg = rn.Config(repo="acme/pkg", pypi_project="acme-pkg")
-    notes = rn.build_notes("v1.0.1", RP_BODY, gh, cfg, pypi_tags={"v0.9.0"})
+    notes = rn.build_notes("v1.0.1", original, gh, cfg, pypi_tags={"v0.9.0"})
     assert notes.index("**Installation:**") < notes.index("### Bug Fixes")
     assert "[v1.0.0](https://github.com/acme/pkg/releases/tag/v1.0.0)" in notes
     assert "[full upgrade comparison](https://github.com/acme/pkg/compare/v0.9.0...v1.0.1)" in notes
@@ -277,6 +286,7 @@ def test_pypi_upgrade_range_links_intervening_candidates() -> None:
     rerendered = rn.build_notes("v1.0.1", notes, gh, cfg, pypi_tags={"v0.9.0"})
     assert rerendered.count("**Installation:**") == 1
     assert rerendered.count("full upgrade comparison") == 1
+    assert rerendered == notes
 
 
 def test_pypi_note_survives_unavailable_history_and_respects_explicit_status() -> None:
