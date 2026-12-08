@@ -64,6 +64,13 @@ pip install -e .
 
 ## Quick Start
 
+请先阅读[失败 → 修复 → 重新检查指南](docs/getting-started.md)。
+示例已使用 PyPI 0.23.1 实际执行：必要检查失败时退出码为 1，修复后为 0。
+Doctor 检查项目配置，不运行 Host，也不会自动诊断任意运行时故障。
+Doctor 自身需要 Python `>=3.11,<3.15`，分析目标范围为 3.10–3.14；
+这与 Azure 支持范围不同。Linux Consumption 最高支持 3.12。
+请查看[最新兼容性说明](docs/supported_versions.md)。
+
 在当前项目中运行 doctor：
 
 ```bash
@@ -168,7 +175,7 @@ azure-functions-doctor doctor --format json
 - 建议安装 Azure Functions Core Tools v4+ 以进行本地运行
 
 Doctor 仍可分析以 Python 3.10 为目标的项目；Azure Functions 对 Python 3.10
-的支持计划于 2026 年 10 月结束。Python 3.14 已正式发布（GA），Linux Consumption
+的支持已于 2026 年 10 月结束。Python 3.14 已正式发布（GA），Linux Consumption
 支持的最高版本仍为 Python 3.12。
 
 ## Documentation
