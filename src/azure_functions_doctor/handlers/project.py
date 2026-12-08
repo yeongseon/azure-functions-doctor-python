@@ -70,7 +70,10 @@ class ProjectHandlers:
                 "Inverted decorator order detected:",
                 *[
                     f"- {fn}: @{expected_order[-1]} is outside @{expected_order[0]}"
-                    for fn, _ln in inverted[:10]
+                    if reason == "pair"
+                    else f"- {fn}: @validate_http is above the binding decorator "
+                    "(it wraps the FunctionBuilder, so validation is inactive)"
+                    for fn, _ln, reason in inverted[:10]
                 ],
                 "",
                 "Fix: reorder to @app.route -> "
@@ -90,6 +93,6 @@ class ProjectHandlers:
                     "line": ln,
                     "message": f"Inverted decorator order on {lbl}",
                 }
-                for lbl, ln in inverted[:10]
+                for lbl, ln, _reason in inverted[:10]
             ],
         )

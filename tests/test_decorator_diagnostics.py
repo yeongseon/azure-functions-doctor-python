@@ -28,6 +28,27 @@ def test_decorator_order_inverted_warns() -> None:
     assert item_map["Decorator order"] == "warn"
 
 
+def test_openapi_above_and_below_route_are_both_valid() -> None:
+    item_map = _item_status_by_label(FIXTURES_DIR / "decorator_order_openapi_layouts")
+    assert item_map["Decorator order"] == "pass"
+    assert item_map["Endpoint metadata coverage"] == "pass"
+
+
+def test_aliased_toolkit_decorators_are_recognized() -> None:
+    item_map = _item_status_by_label(FIXTURES_DIR / "decorator_order_aliased")
+    assert item_map["Decorator order"] == "pass"
+    assert item_map["Endpoint metadata coverage"] == "pass"
+
+
+def test_blueprint_validate_http_above_route_warns_with_accurate_detail() -> None:
+    doctor_cls = import_module("azure_functions_doctor.doctor").Doctor
+    results = doctor_cls(str(FIXTURES_DIR / "decorator_order_blueprint_inverted")).run_all_checks()
+    item = next(i for s in results for i in s["items"] if i["label"] == "Decorator order")
+    assert item["status"] == "warn"
+    assert "above the binding decorator" in item["value"]
+    assert "is outside @with_context" not in item["value"]
+
+
 # ---------------------------------------------------------------------------
 # Endpoint metadata coverage (fixture-driven)
 # ---------------------------------------------------------------------------
@@ -127,9 +148,9 @@ def test_collect_inverted_decorator_order_async_function(tmp_path: Path) -> None
         "@app.route(route='x')\n@validate_http\n@with_context\nasync def f():\n    return None\n",
         encoding="utf-8",
     )
-    assert [lbl for lbl, _ln in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)] == [
-        "function_app.py:f"
-    ]
+    assert [
+        lbl for lbl, _ln, _why in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)
+    ] == ["function_app.py:f"]
 
 
 def test_collect_inverted_decorator_order_skips_syntax_error(tmp_path: Path) -> None:
@@ -146,7 +167,7 @@ def test_collect_inverted_decorator_order_honors_custom_order(tmp_path: Path) ->
     )
     assert helpers._collect_inverted_decorator_order(tmp_path, ["a", "b"]) == []
     assert [
-        lbl for lbl, _ln in helpers._collect_inverted_decorator_order(tmp_path, ["b", "a"])
+        lbl for lbl, _ln, _why in helpers._collect_inverted_decorator_order(tmp_path, ["b", "a"])
     ] == ["function_app.py:f"]
 
 
@@ -241,9 +262,9 @@ def test_collect_inverted_flags_validate_http_above_binding(tmp_path: Path) -> N
         "    return req\n",
         encoding="utf-8",
     )
-    assert [lbl for lbl, _ln in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)] == [
-        "function_app.py:handler"
-    ]
+    assert [
+        lbl for lbl, _ln, _why in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)
+    ] == ["function_app.py:handler"]
 
 
 def test_collect_inverted_ignores_validate_http_below_binding(tmp_path: Path) -> None:

@@ -633,23 +633,51 @@ def _collect_unregistered_blueprint_aliases(path: Path) -> set[str]:
     return {name for _file, name in unregistered}
 
 
-def _decorator_simple_name(dec: ast.expr) -> str | None:
+_TOOLKIT_DECORATOR_NAMES = frozenset(
+    {"validate_http", "with_context", "openapi", "openapi_metadata", "langgraph_metadata"}
+)
+_TOOLKIT_DECORATOR_MODULES = ("azure_functions_validation", "azure_functions_logging")
+
+
+def _toolkit_decorator_aliases(tree: ast.Module) -> dict[str, str]:
+    """Map a local ``from <toolkit> import name as alias`` back to the real decorator name.
+
+    Only statically visible imports are resolved, so ``from
+    azure_functions_validation import validate_http as vh`` lets ``@vh(...)`` count
+    as ``@validate_http``. No project code is executed.
+    """
+    aliases: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ImportFrom) or node.module is None:
+            continue
+        if not node.module.startswith(("azure_functions_openapi", *_TOOLKIT_DECORATOR_MODULES)):
+            continue
+        for alias in node.names:
+            if alias.asname and alias.name in _TOOLKIT_DECORATOR_NAMES:
+                aliases[alias.asname] = alias.name
+    return aliases
+
+
+def _decorator_simple_name(dec: ast.expr, aliases: dict[str, str] | None = None) -> str | None:
     """Extract the leaf name of a decorator.
 
     Handles bare ``@name``, attribute ``@mod.name`` and call ``@mod.name(...)``
     forms, returning the final identifier (``name``) or ``None`` when the
-    decorator has no simple name (e.g. subscripts).
+    decorator has no simple name (e.g. subscripts). A bare ``@alias`` is mapped
+    back through *aliases* (see :func:`_toolkit_decorator_aliases`).
     """
     node: ast.expr = dec.func if isinstance(dec, ast.Call) else dec
     if isinstance(node, ast.Name):
-        return node.id
+        return (aliases or {}).get(node.id, node.id)
     if isinstance(node, ast.Attribute):
         return node.attr
     return None
 
 
 def _validate_http_above_binding(
-    node: ast.FunctionDef | ast.AsyncFunctionDef, app_aliases: set[str]
+    node: ast.FunctionDef | ast.AsyncFunctionDef,
+    app_aliases: set[str],
+    dec_aliases: dict[str, str] | None = None,
 ) -> bool:
     """Return True when ``@validate_http`` sits above an ``@app.<binding>`` decorator.
 
@@ -662,7 +690,7 @@ def _validate_http_above_binding(
     validate_idx: int | None = None
     binding_indices: list[int] = []
     for i, dec in enumerate(node.decorator_list):
-        if validate_idx is None and _decorator_simple_name(dec) == "validate_http":
+        if validate_idx is None and _decorator_simple_name(dec, dec_aliases) == "validate_http":
             validate_idx = i
         inner: ast.expr = dec.func if isinstance(dec, ast.Call) else dec
         if (
@@ -678,8 +706,11 @@ def _validate_http_above_binding(
 
 def _collect_inverted_decorator_order(
     path: Path, expected_order: list[str]
-) -> list[tuple[str, int]]:
-    """Return "(file:function, lineno)" pairs whose decorators violate *expected_order*.
+) -> list[tuple[str, int, str]]:
+    """Return "(file:function, lineno, reason)" tuples whose decorators violate *expected_order*.
+
+    *reason* is ``"pair"`` for an inverted validation/logging pairing and
+    ``"binding"`` for ``@validate_http`` stacked above a binding decorator.
 
     *expected_order* lists decorator leaf names from **outermost to innermost**
     (the intended top-to-bottom stacking). For the validation/logging pairing
@@ -694,13 +725,14 @@ def _collect_inverted_decorator_order(
     SDK ``FunctionBuilder`` instead of the handler, so validation is inactive and
     no endpoint metadata is emitted -- a silent "dead handler".
     """
-    inverted: list[tuple[str, int]] = []
+    inverted: list[tuple[str, int, str]] = []
     for py_file, content in _iter_project_py_contents(path):
         try:
             tree = parse_source(content)
         except SyntaxError:
             continue
         app_aliases = _discover_functionapp_aliases(content)
+        dec_aliases = _toolkit_decorator_aliases(tree)
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
@@ -708,7 +740,7 @@ def _collect_inverted_decorator_order(
                 continue
             positions: dict[str, int] = {}
             for i, dec in enumerate(node.decorator_list):
-                name = _decorator_simple_name(dec)
+                name = _decorator_simple_name(dec, dec_aliases)
                 if name in expected_order and name not in positions:
                     positions[name] = i
             present = [name for name in expected_order if name in positions]
@@ -716,10 +748,10 @@ def _collect_inverted_decorator_order(
             if len(present) >= 2:
                 actual = sorted(present, key=lambda name: positions[name])
                 if actual != present:
-                    inverted.append((label, node.decorator_list[0].lineno))
+                    inverted.append((label, node.decorator_list[0].lineno, "pair"))
                     continue
-            if _validate_http_above_binding(node, app_aliases):
-                inverted.append((label, node.decorator_list[0].lineno))
+            if _validate_http_above_binding(node, app_aliases, dec_aliases):
+                inverted.append((label, node.decorator_list[0].lineno, "binding"))
     return inverted
 
 
@@ -819,6 +851,7 @@ def _collect_routes_missing_validate_http_locations(
         except SyntaxError:
             continue
         app_aliases = _discover_functionapp_aliases(content)
+        dec_aliases = _toolkit_decorator_aliases(tree)
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
@@ -839,9 +872,10 @@ def _collect_routes_missing_validate_http_locations(
                     is_route = True
                     if route_idx is None:
                         route_idx = i
-                if validate_idx is None and _decorator_simple_name(dec) == "validate_http":
+                dec_name = _decorator_simple_name(dec, dec_aliases)
+                if validate_idx is None and dec_name == "validate_http":
                     validate_idx = i
-                if _decorator_simple_name(dec) in _ENDPOINT_METADATA_DECORATORS:
+                if dec_name in _ENDPOINT_METADATA_DECORATORS:
                     has_other_metadata = True
             has_active_validate_http = (
                 validate_idx is not None and route_idx is not None and validate_idx > route_idx
