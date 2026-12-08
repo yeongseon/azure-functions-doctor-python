@@ -16,6 +16,28 @@ cannot itself execute on Python 3.10.
 
 ### Python Compatibility Notes
 
+### Four independent compatibility boundaries
+
+Verified against Microsoft Learn on **December 7, 2026**:
+
+| Boundary | Meaning |
+| --- | --- |
+| Doctor execution | Package metadata requires `>=3.11,<3.15`; this is the interpreter installing/running the CLI. |
+| Inspected project target | Doctor recognizes 3.10–3.14; selecting a target does not assert Azure still supports it. |
+| Azure language lifecycle | Microsoft lists 3.11–3.14 GA and 3.15 preview. Python 3.10's October 2026 support window has ended. |
+| Hosting plan | Linux Consumption supports at most Python 3.12; newer versions need another supported plan. |
+
+Python 3.15 preview availability on Azure does **not** add Doctor 3.15 support.
+An installed Doctor release uses its bundled compatibility catalog, not a live
+Microsoft lookup; current platform policy can be newer than that snapshot.
+Use the [runtime hosting matrix](runtime_hosting_matrix.md) to understand the
+checks, and consult Microsoft before choosing a production target.
+
+Sources:
+[runtime versions, Python table](https://learn.microsoft.com/en-us/azure/azure-functions/functions-versions?pivots=programming-language-python),
+[supported languages](https://learn.microsoft.com/en-us/azure/azure-functions/supported-languages),
+[Python developer guide](https://learn.microsoft.com/en-us/azure/azure-functions/functions-reference-python#supported-python-versions).
+
 - The package metadata and CI matrix are aligned to supported interpreter versions.
 - New Python versions are added after CI coverage and baseline diagnostics stability checks.
 - Unsupported versions may appear to run but are not considered supported behavior.
@@ -29,7 +51,7 @@ import sys
 def is_supported_python() -> bool:
     major = sys.version_info.major
     minor = sys.version_info.minor
-    return major == 3 and minor >= 11
+    return major == 3 and 11 <= minor < 15
 
 
 if __name__ == "__main__":
