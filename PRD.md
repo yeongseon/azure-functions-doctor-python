@@ -5,7 +5,13 @@
 `azure-functions-doctor` is an **Azure Functions Python runtime & deployment diagnostic engine**.
 It answers one question with an auditable, deterministic verdict:
 
-> **Will _this exact_ Python app run on _this exact_ Azure Functions configuration?**
+> **Which project configuration, declared deployment risks and local environment
+> problems can the selected rules detect before deployment?**
+
+A clean report is not a guarantee that an app will run. Doctor inspects local
+evidence; it does not execute the Functions Host, invoke functions, or
+automatically diagnose arbitrary runtime failures. Application and Host tests
+remain separate requirements.
 
 It inspects a local project — source, dependencies, `host.json`, and (when present) the
 deployment/runtime configuration — and reports compatibility and configuration problems
