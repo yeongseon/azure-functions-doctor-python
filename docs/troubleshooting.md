@@ -132,6 +132,12 @@ Create and populate dependency file.
 
 Add `azure-functions` line to `requirements.txt`.
 
+### `azure-functions` not detected when `requirements.txt` starts with a BOM
+
+On 0.23.1, a leading UTF-8 byte order mark before `-r base.txt` hides the
+included file, so the declaration is reported missing. Fixed in v0.23.2; until
+then save the file without a BOM. Details: [UTF-8 BOM requirements includes](requirements-bom.md).
+
 ### Missing `host.json`
 
 Create minimal config:
