@@ -82,13 +82,12 @@ flowchart TD
 | Stage | Source | What it does |
 |---|---|---|
 | Bounded static scanner | `handlers/_helpers.py` (`iter_project_files`), `inspection.py` | Walks the project root, skipping virtual environments, build output and configured `exclude` globs. Reads only regular files of at most 4 MiB and refuses symlinked paths; files that resolve outside the project root are skipped. |
-| Project inspection | `doctor.py` (`Doctor.__init__`), `deploy_config.py` | Detects the programming model from source with `ast` (never imports it), loads `[tool.azure-functions-doctor]`, and resolves the target Python, plan and settings with their provenance. |
+| Project inspection | `doctor.py` (`Doctor._run_all_checks`), `deploy_config.py` | Detects the programming model from source with `ast` (never imports it), loads `[tool.azure-functions-doctor]`, and resolves the target Python, plan and settings with their provenance. |
 | Rule registry | `assets/rules/v2.json`, `handlers/registry.py` | Selects rules for the profile, then dispatches each by its `type` to a handler. |
 | Findings | `doctor.py` (`Doctor._run_all_checks`) | Maps handler results to `pass`/`warn`/`fail`/`skip` with severity, tier and hint. |
 | Output | `cli.py` | Renders table, JSON, SARIF or JUnit and sets the exit status. |
 
-**Static evidence, not host execution.** Doctor does not import your modules,
-start the Functions Host or call Azure. Two bounded external invocations exist:
+**Static evidence, not host execution.** Doctor does not import your modules or start the app; the package_installed handler may use `importlib.util.find_spec` to check installed packages without importing them. Two bounded external invocations exist:
 `func --version` to read the installed Core Tools version, and `git ls-files`
 to see whether `local.settings.json` is tracked. A report therefore describes
 what the files declare; it cannot prove the app starts or deploys.
@@ -176,7 +175,7 @@ The `handlers/` package (`registry.py`) maintains a `HandlerRegistry` that maps 
 
 ### 3. Exit code contract
 
-`cli.py` computes `gate_failed` as "any section has status `fail`" and exits `1` in that case. A failing rule that does not gate is reported as a warning and leaves the exit code at `0`. Structured formats raise `typer.Exit(0)` explicitly; table mode returns normally. Exit code 2 is not explicitly coded — it is the default behaviour of Typer/Click when invoked with invalid arguments.
+`cli.py` computes `gate_failed` as "any section has status `fail`" and exits `1` in that case. A failing rule that does not gate keeps its severity-based status (`fail` or `warn`) but receives an `(optional)` suffix, and leaves the exit code at `0`. Structured formats raise `typer.Exit(0)` explicitly; table mode returns normally. Exit code 2 is not explicitly coded — it is the default behaviour of Typer/Click when invoked with invalid arguments.
 
 ### 4. String-based profile selection
 
