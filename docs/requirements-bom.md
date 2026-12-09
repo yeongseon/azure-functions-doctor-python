@@ -8,7 +8,7 @@ include syntax; containment, cycle/depth and inspection budgets are unchanged.
 ## Release history
 
 The fix ([#648](https://github.com/yeongseon/azure-functions-doctor-python/issues/648))
-first shipped in **v0.23.2** (GitHub release, 2026-11-21). As of December 9, 2026
+first shipped in **v0.23.2** (GitHub release, 2026-11-23). As of December 9, 2026
 PyPI's latest is **0.23.1**, which does not contain it.
 
 Verified with a `requirements.txt` that starts with a BOM and contains
