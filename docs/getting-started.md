@@ -117,6 +117,19 @@ Doctor summary (to see all details, run azure-functions-doctor doctor -v):
 Exit code: 1
 ```
 
+Map each failure to its rule ID and remediation with the JSON report
+(`--format json`; the same run, abridged to the failing items):
+
+```json
+{"rule_id": "check_host_json", "status": "fail", "severity": "error",
+ "hint": "Add host.json to configure the Azure Functions host runtime."}
+{"rule_id": "check_host_json_version", "status": "fail", "severity": "error",
+ "hint": "Add or correct \"version\": \"2.0\" in host.json."}
+```
+
+Rule pages live under [Rules](rules.md). SARIF carries the same IDs as `ruleId`
+and the hint under `properties.hint`.
+
 How to read this quickly:
 
 1. Start at the summary line (`fails`, `warnings`, `passed`)
@@ -231,6 +244,10 @@ azure-functions-doctor doctor --format junit --output doctor-junit.xml
 !!! note
     The current CLI supports `table`, `json`, `sarif`, and `junit` output formats.
 
+For the broken project above, each of the three formats was written with exit
+code `1` (the report is still produced). In CI, let the exit code gate the job
+and upload the report as an artifact; see [CI Integration](examples/ci_integration.md).
+
 ## 9) Programmatic usage (Python)
 
 Use the public API for custom tooling:
@@ -267,3 +284,12 @@ For teams adopting the doctor:
 - [Diagnostics](diagnostics.md) for status mapping details
 - [JSON Output Contract](json_output_contract.md) for parser-safe fields
 - [Troubleshooting](troubleshooting.md) for operational issues
+
+## 12) What Doctor cannot check
+
+A clean report is static evidence only. Doctor does not import or run your code,
+start the Functions Host, contact Azure, validate credentials or connection
+strings, install dependencies, or invoke a function. It is not a replacement for
+Core Tools (`func start`), `azd` provisioning/deployment, or your tests. See
+[Doctor, Core Tools, or azd?](https://github.com/yeongseon/azure-functions-doctor-python#doctor-core-tools-or-azd)
+and [how this compares to the official `azure-functions-skills` doctor](comparison.md).
