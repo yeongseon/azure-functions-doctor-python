@@ -105,14 +105,20 @@ pip install -e .
 Start with the [fail → fix → clean rerun walkthrough](docs/getting-started.md).
 It creates a deliberately incomplete project, without cloning this repository
 or provisioning Azure resources. The walkthrough was executed with **PyPI
-0.23.1** on Python 3.11.15; the latest GitHub release, v0.23.2, was not yet on
-PyPI when checked on December 7, 2026.
+0.23.1** on Python 3.11.15; an unpinned PyPI install still selected 0.23.1 on
+December 10, 2026. GitHub's v0.23.2 release was not yet on PyPI.
 
 ```bash
 python -m pip install azure-functions-doctor==0.23.1
 # In your existing Python v2 project:
 azure-functions-doctor doctor --path . --profile minimal --target-python 3.12 --verbose
 ```
+
+In the walkthrough, omitting `host.json` produces `2 fails, 0 warnings, 4 passed`
+and exit `1`. Adding `{"version": "2.0"}` produces `0 fails, 0 warnings, 6 passed`
+and exit `0`. These are selected static checks, not a successful Azure invocation.
+For failures in a running app, use the
+[static versus runtime diagnostics guide](docs/getting-started.md#static-diagnostics-or-azure-runtime-diagnostics).
 
 Exit codes make it a CI gate: `0` when required checks pass, `1` on any
 required failure; optional findings warn without gating (`--profile` selects
