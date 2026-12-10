@@ -1,3 +1,7 @@
+---
+description: Static diagnostics for Azure Functions Python v2 projects. Find configuration issues before deployment, follow actionable fixes, and export CI reports.
+---
+
 # Azure Functions Doctor
 
 Diagnose Azure Functions Python v2 project configuration before deployment.
@@ -9,9 +13,15 @@ local use and CI.
 
 **Start here: [create a broken project, fix the finding, rerun clean](getting-started.md).**
 
+Published-package result: missing `host.json` → **2 failures / exit 1**;
+add `{"version": "2.0"}` → **6 passes / exit 0**. See the walkthrough for the
+exact command, captured output and verification environment.
+
 Doctor does not start the Functions Host, invoke your functions, or investigate
 arbitrary exceptions in a running app. Keep Host tests and application tests:
 a clean scan is evidence about the selected rules, not proof the app will run.
+For a failing invocation in Azure, use
+[runtime logs and telemetry instead](getting-started.md#static-diagnostics-or-azure-runtime-diagnostics).
 
 ## Why teams use it
 

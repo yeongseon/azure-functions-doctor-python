@@ -1,3 +1,8 @@
+---
+title: Diagnose and fix your first Azure Functions Python project
+description: Install Azure Functions Doctor from PyPI, reproduce a missing host.json finding, fix it manually, and understand what a clean static scan does not prove.
+---
+
 # Getting Started
 
 Install → create a deliberately broken project → diagnose → fix → rerun.
@@ -6,11 +11,10 @@ No Azure subscription, Core Tools, emulator or project dependency installation i
 
 ## 1) Prerequisites
 
-Before running diagnostics, confirm:
+Before following this walkthrough, confirm:
 
 - Python `>=3.11,<3.15`
-- A local Azure Functions project (Python v2 decorators)
-- `azure-functions-doctor` installed
+- A writable local directory (the steps below create the Python v2 project)
 
 The commands below are for a POSIX shell. Use a fresh directory, then install
 the published package into an isolated environment:
@@ -21,7 +25,8 @@ source .venv/bin/activate
 python -m pip install azure-functions-doctor==0.23.1
 ```
 
-Verified December 7, 2026 with **PyPI 0.23.1**, Python **3.11.15**.
+Re-verified December 10, 2026 in a fresh environment with **PyPI 0.23.1**,
+Python **3.11.15**. An unpinned install from PyPI still selected 0.23.1;
 GitHub's v0.23.2 release was not yet published on PyPI. The tool interpreter,
 the analyzed target and Azure's supported versions are separate:
 see [Supported Versions](supported_versions.md).
@@ -37,6 +42,12 @@ Azure Functions Doctor validates v2-style projects and expects signals such as:
 
 !!! tip
     The tool can run on incomplete projects. Failing checks are the normal way it tells you what to fix.
+
+From the directory containing `.venv`, create the sample directory:
+
+```bash
+mkdir doctor-first-run
+```
 
 Create `doctor-first-run/requirements.txt` containing:
 
@@ -69,11 +80,12 @@ azure-functions-doctor doctor --path doctor-first-run --profile minimal --target
 ```
 
 Actual output excerpt (the captured project was at
-`/tmp/opencode/doctor-first-run`; your absolute path will differ):
+`/tmp/opencode/doctor-732-20261210/doctor-first-run`; your absolute path will differ;
+terminal line wrapping is omitted):
 
 ```text
 Project Structure
-[✗] host.json: /tmp/opencode/doctor-first-run/host.json not found (fail)
+[✗] host.json: /tmp/opencode/doctor-732-20261210/doctor-first-run/host.json not found (fail)
     ↪ fix: Add host.json to configure the Azure Functions host runtime.
 [✗] host.json version: host.json not found (fail)
     ↪ fix: Add or correct "version": "2.0" in host.json.
@@ -82,7 +94,7 @@ Project Structure
 Use verbose mode to show fix hints:
 
 ```bash
-azure-functions-doctor doctor --verbose
+azure-functions-doctor doctor --path doctor-first-run --profile minimal --target-python 3.12 --verbose
 ```
 
 ## 4) Understand output statuses
@@ -174,7 +186,7 @@ Actual clean-run excerpts:
 
 ```text
 Project Structure
-[✓] host.json: /tmp/opencode/doctor-first-run/host.json exists
+[✓] host.json: /tmp/opencode/doctor-732-20261210/doctor-first-run/host.json exists
 [✓] host.json version: host.json version is "2.0"
 ```
 
@@ -293,3 +305,15 @@ strings, install dependencies, or invoke a function. It is not a replacement for
 Core Tools (`func start`), `azd` provisioning/deployment, or your tests. See
 [Doctor, Core Tools, or azd?](https://github.com/yeongseon/azure-functions-doctor-python#doctor-core-tools-or-azd)
 and [how this compares to the official `azure-functions-skills` doctor](comparison.md).
+
+### Static diagnostics or Azure runtime diagnostics?
+
+| Symptom or question | Evidence to use | Next action |
+| --- | --- | --- |
+| Missing `host.json`, dependency declaration or unsupported declared target | Doctor's selected static rules | Follow the finding's hint, edit the project and rerun the same command. |
+| Import, indexing or request failure while running locally | Functions Host output and application tests | Start the project with [Core Tools](https://learn.microsoft.com/azure/azure-functions/functions-develop-local) and reproduce the failing invocation. |
+| Exceptions, failed requests or slow executions in an existing Azure app | Host/worker logs and execution telemetry | Follow Microsoft's [monitoring guide](https://learn.microsoft.com/azure/azure-functions/functions-monitoring) to investigate with Application Insights or Azure Monitor. Doctor does not retrieve this telemetry. |
+
+The healthy result above means **the six selected checks passed**, not that
+Azure executed the function successfully. This walkthrough made no Azure calls;
+deployment, authentication, telemetry access and runtime execution were not verified.
