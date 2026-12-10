@@ -49,40 +49,35 @@ Azure Functions Python 프로젝트를 설정하려면 여러 설정 파일, 의
 PyPI에서 설치:
 
 ```bash
-pip install azure-functions-doctor
-```
-
-소스에서 설치:
-
-```bash
-git clone https://github.com/yeongseon/azure-functions-doctor-python.git
-cd azure-functions-doctor-python
-python3 -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
-pip install -e .
+python -m pip install azure-functions-doctor==0.23.1
 ```
+
+POSIX 셸 기준입니다. 소스 설치와 개발 환경은 [기여 가이드](CONTRIBUTING.md)를 참고하세요.
 
 ## Quick Start
 
 먼저 [실패 → 수정 → 재검사 가이드](docs/getting-started.md)를 따라 하세요.
-PyPI 0.23.1에서 실제로 실행한 예제이며, 필수 검사 실패 시 종료 코드 1,
-수정 후 통과 시 0입니다. Doctor는 프로젝트 설정을 점검하며 Host를
+2026년 12월 10일 Python 3.11.15의 새 가상 환경에서 PyPI 최신 게시 버전
+0.23.1로 재검증했습니다. Doctor는 프로젝트 설정을 점검하며 Host를
 실행하거나 임의의 런타임 장애를 자동 진단하지 않습니다.
 Doctor 실행 환경은 Python `>=3.11,<3.15`이고, 분석 대상 3.10–3.14와
 Azure 지원 범위는 다릅니다. Linux Consumption은 3.12까지입니다.
 [최신 호환성 안내](docs/supported_versions.md)를 확인하세요.
 
-현재 프로젝트에서 doctor 실행:
+기존 Python v2 프로젝트의 루트에서 첫 검사 실행:
 
 ```bash
-azure-functions-doctor doctor
+azure-functions-doctor doctor --path . --profile minimal --target-python 3.12 --verbose
 ```
 
-특정 프로젝트 경로에서 실행:
-
-```bash
-azure-functions-doctor doctor --path ./examples/v2/http-trigger
-```
+위 가이드의 `host.json` 누락 프로젝트에서는 `2 fails, 0 warnings, 4 passed`,
+`Exit code: 1`이 출력됩니다. `host.json`에 `{"version": "2.0"}`을 저장하고
+같은 명령을 다시 실행하면 `0 fails, 0 warnings, 6 passed`, `Exit code: 0`입니다.
+출력은 영어이며, 개수는 프로젝트와 프로필에 따라 달라집니다.
+종료 코드 0은 선택한 필수 검사를 통과했다는 뜻이지 Azure 실행 성공을 보장하지 않습니다.
+실제 앱 오류는 [런타임 로그와 원격 분석](docs/getting-started.md#static-diagnostics-or-azure-runtime-diagnostics)으로 조사하세요.
 
 필수 항목만 점검하는 프로필 사용:
 
@@ -187,6 +182,7 @@ Linux Consumption은 Python 3.12까지만 지원합니다.
 - [docs/rules.md](docs/rules.md)
 - [docs/diagnostics.md](docs/diagnostics.md)
 - [docs/development.md](docs/development.md)
+- [규칙 목록](docs/rule_inventory.md) · [고급 CLI 옵션](docs/usage.md) · [기여 절차](CONTRIBUTING.md)
 
 ## Ecosystem
 
