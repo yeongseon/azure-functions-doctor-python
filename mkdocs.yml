@@ -6,8 +6,6 @@ site_url: https://yeongseon.dev/azure-functions-python/doctor/
 
 theme:
   name: material
-  logo: logo_assets/logo.png
-  favicon: logo_assets/logo_favicon_16px.png
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
