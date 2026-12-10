@@ -72,7 +72,8 @@ Doctor 自身需要 Python `>=3.11,<3.15`，分析目标范围为 3.10–3.14；
 azure-functions-doctor doctor --path . --profile minimal --target-python 3.12 --verbose
 ```
 
-指南中缺少 `host.json` 的项目会输出 `2 fails, 0 warnings, 4 passed`，
+要复现指南中的结果，请先进入指南创建的 `doctor-first-run` 目录，再运行上述命令。
+这个缺少 `host.json` 的项目会输出 `2 fails, 0 warnings, 4 passed`，
 `Exit code: 1`。将 `{"version": "2.0"}` 保存为 `host.json`，重新运行同一命令后，
 输出为 `0 fails, 0 warnings, 6 passed`，`Exit code: 0`。
 CLI 输出为英文，数量会随项目和配置而变化。

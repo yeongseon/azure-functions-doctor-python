@@ -72,7 +72,8 @@ Azure の対応範囲とは異なり、Linux Consumption は 3.12 までです�
 azure-functions-doctor doctor --path . --profile minimal --target-python 3.12 --verbose
 ```
 
-ガイドの `host.json` がないプロジェクトでは `2 fails, 0 warnings, 4 passed`、
+ガイドの結果を再現するには、ガイドで作成した `doctor-first-run` ディレクトリに移動してから
+上のコマンドを実行してください。この `host.json` がないプロジェクトでは `2 fails, 0 warnings, 4 passed`、
 `Exit code: 1` と表示されます。`host.json` に `{"version": "2.0"}` を保存し、
 同じコマンドを再実行すると `0 fails, 0 warnings, 6 passed`、`Exit code: 0` になります。
 出力は英語で、件数はプロジェクトとプロファイルによって異なります。
