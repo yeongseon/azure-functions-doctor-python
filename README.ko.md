@@ -72,7 +72,8 @@ Azure 지원 범위는 다릅니다. Linux Consumption은 3.12까지입니다.
 azure-functions-doctor doctor --path . --profile minimal --target-python 3.12 --verbose
 ```
 
-위 가이드의 `host.json` 누락 프로젝트에서는 `2 fails, 0 warnings, 4 passed`,
+가이드의 결과를 재현하려면 가이드에서 만든 `doctor-first-run` 디렉터리로 이동한 뒤
+위 명령을 실행하세요. 이 `host.json` 누락 프로젝트에서는 `2 fails, 0 warnings, 4 passed`,
 `Exit code: 1`이 출력됩니다. `host.json`에 `{"version": "2.0"}`을 저장하고
 같은 명령을 다시 실행하면 `0 fails, 0 warnings, 6 passed`, `Exit code: 0`입니다.
 출력은 영어이며, 개수는 프로젝트와 프로필에 따라 달라집니다.
