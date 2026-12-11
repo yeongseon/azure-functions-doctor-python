@@ -1,4 +1,12 @@
 # Changelog
+## [0.23.3](https://github.com/yeongseon/azure-functions-doctor-python/compare/v0.23.2...v0.23.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* **rules:** recognize aliased toolkit decorators and report accurate decorator-order detail ([236f0d0](https://github.com/yeongseon/azure-functions-doctor-python/commit/236f0d09125818f5b138e3e68cf2347d84ce3e82))
+* **rules:** recognize aliased toolkit decorators in decorator-order checks ([#737](https://github.com/yeongseon/azure-functions-doctor-python/issues/737)) ([236f0d0](https://github.com/yeongseon/azure-functions-doctor-python/commit/236f0d09125818f5b138e3e68cf2347d84ce3e82))
+
 ## [0.23.2](https://github.com/yeongseon/azure-functions-doctor-python/compare/v0.23.1...v0.23.2) (2026-11-21)
 
 
