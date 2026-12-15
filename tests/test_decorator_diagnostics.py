@@ -49,6 +49,17 @@ def test_blueprint_validate_http_above_route_warns_with_accurate_detail() -> Non
     assert "is outside @with_context" not in item["value"]
 
 
+def test_with_context_above_route_warns_as_inactive_wrapper() -> None:
+    # @with_context above @app.route wraps the SDK FunctionBuilder, so the host
+    # never calls it; the documented order keeps it directly below the route.
+    doctor_cls = import_module("azure_functions_doctor.doctor").Doctor
+    results = doctor_cls(str(FIXTURES_DIR / "decorator_order_context_above_route")).run_all_checks()
+    item = next(i for s in results for i in s["items"] if i["label"] == "Decorator order")
+    assert item["status"] == "warn"
+    assert "@with_context is above the binding decorator" in item["value"]
+    assert "@validate_http is above" not in item["value"]
+
+
 # ---------------------------------------------------------------------------
 # Endpoint metadata coverage (fixture-driven)
 # ---------------------------------------------------------------------------
