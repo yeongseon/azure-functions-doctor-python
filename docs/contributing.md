@@ -14,11 +14,8 @@ This guide provides instructions for contributing to Azure Functions Doctor. Fol
    ```bash
    make install
    ```
-5. Set up the pre-commit hooks:
-   ```bash
-   pre-commit install
-   ```
-6. Verify your setup by running the full quality gate:
+   `make install` also installs the pre-commit hooks outside CI. To reinstall them later, run `make precommit-install`.
+5. Verify your setup by running the full quality gate:
    ```bash
    make check-all
    ```
