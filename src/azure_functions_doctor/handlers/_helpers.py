@@ -674,24 +674,32 @@ def _decorator_simple_name(dec: ast.expr, aliases: dict[str, str] | None = None)
     return None
 
 
-def _validate_http_above_binding(
+#: Runtime wrappers that must sit below the binding decorator. Metadata-only
+#: decorators (``@openapi`` and friends) are deliberately absent: they are valid
+#: above or below the route when the completed app is scanned.
+_RUNTIME_WRAPPERS = ("validate_http", "with_context")
+
+
+def _wrapper_above_binding(
     node: ast.FunctionDef | ast.AsyncFunctionDef,
     app_aliases: set[str],
     dec_aliases: dict[str, str] | None = None,
-) -> bool:
-    """Return True when ``@validate_http`` sits above an ``@app.<binding>`` decorator.
+) -> str | None:
+    """Return the runtime wrapper stacked above an ``@app.<binding>`` decorator, if any.
 
     ``decorator_list`` index 0 is the topmost/outermost decorator. When
-    ``@validate_http`` has a lower index than any Azure Functions binding
-    decorator (an ``@<app>.<name>`` attribute call on a discovered FunctionApp
-    alias), it wraps the SDK ``FunctionBuilder`` instead of the handler and is
-    therefore inactive.
+    ``@validate_http`` or ``@with_context`` has a lower index than any Azure
+    Functions binding decorator (an ``@<app>.<name>`` attribute call on a
+    discovered FunctionApp alias), it wraps the SDK ``FunctionBuilder`` instead
+    of the handler and is therefore inactive. The topmost offending wrapper is
+    returned.
     """
-    validate_idx: int | None = None
+    wrapper_idx: dict[str, int] = {}
     binding_indices: list[int] = []
     for i, dec in enumerate(node.decorator_list):
-        if validate_idx is None and _decorator_simple_name(dec, dec_aliases) == "validate_http":
-            validate_idx = i
+        name = _decorator_simple_name(dec, dec_aliases)
+        if name in _RUNTIME_WRAPPERS and name not in wrapper_idx:
+            wrapper_idx[name] = i
         inner: ast.expr = dec.func if isinstance(dec, ast.Call) else dec
         if (
             isinstance(inner, ast.Attribute)
@@ -699,9 +707,11 @@ def _validate_http_above_binding(
             and inner.value.id in app_aliases
         ):
             binding_indices.append(i)
-    if validate_idx is None or not binding_indices:
-        return False
-    return any(validate_idx < binding_idx for binding_idx in binding_indices)
+    if not binding_indices:
+        return None
+    last_binding = max(binding_indices)
+    above = [(idx, name) for name, idx in wrapper_idx.items() if idx < last_binding]
+    return min(above)[1] if above else None
 
 
 def _collect_inverted_decorator_order(
@@ -710,7 +720,8 @@ def _collect_inverted_decorator_order(
     """Return "(file:function, lineno, reason)" tuples whose decorators violate *expected_order*.
 
     *reason* is ``"pair"`` for an inverted validation/logging pairing and
-    ``"binding"`` for ``@validate_http`` stacked above a binding decorator.
+    ``"binding:<name>"`` for ``@<name>`` (``validate_http`` or ``with_context``)
+    stacked above a binding decorator.
 
     *expected_order* lists decorator leaf names from **outermost to innermost**
     (the intended top-to-bottom stacking). For the validation/logging pairing
@@ -719,11 +730,13 @@ def _collect_inverted_decorator_order(
     decorator, so the expected names must appear in the same relative order. A
     function is flagged when two or more of the expected decorators are present
     but their actual relative order does not match *expected_order*.
-    A function is also flagged when ``@validate_http`` appears *above* (outer to)
-    any Azure Functions binding decorator (e.g. ``@app.route``,
-    ``@app.durable_client_input``). In that order ``@validate_http`` receives an
-    SDK ``FunctionBuilder`` instead of the handler, so validation is inactive and
-    no endpoint metadata is emitted -- a silent "dead handler".
+    A function is also flagged when ``@validate_http`` or ``@with_context``
+    appears *above* (outer to) any Azure Functions binding decorator (e.g.
+    ``@app.route``, ``@app.durable_client_input``). In that order the wrapper
+    receives an SDK ``FunctionBuilder`` instead of the handler, so it is
+    inactive (no validation, no endpoint metadata, no logging context) -- a
+    silent "dead handler". Metadata-only decorators such as ``@openapi`` are
+    never part of this check.
     """
     inverted: list[tuple[str, int, str]] = []
     for py_file, content in _iter_project_py_contents(path):
@@ -750,8 +763,9 @@ def _collect_inverted_decorator_order(
                 if actual != present:
                     inverted.append((label, node.decorator_list[0].lineno, "pair"))
                     continue
-            if _validate_http_above_binding(node, app_aliases, dec_aliases):
-                inverted.append((label, node.decorator_list[0].lineno, "binding"))
+            wrapper = _wrapper_above_binding(node, app_aliases, dec_aliases)
+            if wrapper is not None:
+                inverted.append((label, node.decorator_list[0].lineno, f"binding:{wrapper}"))
     return inverted
 
 

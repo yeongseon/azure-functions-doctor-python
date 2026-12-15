@@ -71,8 +71,8 @@ class ProjectHandlers:
                 *[
                     f"- {fn}: @{expected_order[-1]} is outside @{expected_order[0]}"
                     if reason == "pair"
-                    else f"- {fn}: @validate_http is above the binding decorator "
-                    "(it wraps the FunctionBuilder, so validation is inactive)"
+                    else f"- {fn}: @{reason.removeprefix('binding:')} is above the binding "
+                    "decorator (it wraps the FunctionBuilder, so it is inactive)"
                     for fn, _ln, reason in inverted[:10]
                 ],
                 "",
