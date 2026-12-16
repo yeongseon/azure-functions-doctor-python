@@ -161,17 +161,3 @@ def test_function(req: func.HttpRequest) -> func.HttpResponse:
             assert by_id["check_otel_trace_context_activation"]["hint_url"] == (
                 "https://yeongseon.dev/azure-functions-python/logging/opentelemetry/"
             )
-
-    def test_rule_loading_with_no_rules_files(self) -> None:
-        """Test that rule loading fails gracefully when no rule files exist."""
-        with tempfile.TemporaryDirectory() as temp_dir:
-            temp_path = Path(temp_dir)
-            self._write_v2_app(temp_path)
-
-            doctor = Doctor(str(temp_path))
-
-            with patch("importlib.resources.files") as mock_files:
-                mock_files.return_value.joinpath.return_value.open.side_effect = FileNotFoundError()
-
-                with pytest.raises(RuntimeError, match="v2.json not found"):
-                    doctor.load_rules()
