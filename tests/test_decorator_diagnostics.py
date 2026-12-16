@@ -309,6 +309,38 @@ def test_collect_routes_flags_inactive_validate_http_above_route(tmp_path: Path)
     assert helpers._collect_routes_missing_validate_http(tmp_path) == ["function_app.py:handler"]
 
 
+def _write_cross_module_blueprint(tmp_path: Path, handler_source: str) -> None:
+    (tmp_path / "shared.py").write_text(
+        "import azure.functions as func\nbp = func.Blueprint()\n", encoding="utf-8"
+    )
+    (tmp_path / "handlers.py").write_text(
+        "from shared import bp as blueprint\n\n" + handler_source, encoding="utf-8"
+    )
+
+
+def test_collect_inverted_flags_blueprint_imported_from_another_module(tmp_path: Path) -> None:
+    # The Blueprint is created in shared.py and only imported here, so the route
+    # receiver must be resolved across project files.
+    helpers = import_module("azure_functions_doctor.handlers._helpers")
+    _write_cross_module_blueprint(
+        tmp_path,
+        "@validate_http\n@blueprint.route(route='x')\ndef bad(req):\n    return req\n\n"
+        "@blueprint.route(route='y')\n@validate_http\ndef good(req):\n    return req\n",
+    )
+    assert [
+        lbl for lbl, _ln, _why in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)
+    ] == ["handlers.py:bad"]
+
+
+def test_collect_routes_resolves_blueprint_imported_from_another_module(tmp_path: Path) -> None:
+    helpers = import_module("azure_functions_doctor.handlers._helpers")
+    _write_cross_module_blueprint(
+        tmp_path,
+        "@blueprint.route(route='x')\ndef bare(req):\n    return req\n",
+    )
+    assert helpers._collect_routes_missing_validate_http(tmp_path) == ["handlers.py:bare"]
+
+
 def test_collect_routes_passes_active_validate_http_below_route(tmp_path: Path) -> None:
     helpers = import_module("azure_functions_doctor.handlers._helpers")
     (tmp_path / "function_app.py").write_text(

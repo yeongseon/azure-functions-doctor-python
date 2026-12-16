@@ -313,17 +313,12 @@ def _source_contains_langgraph_functionapp_export(source: str) -> bool:
     return False
 
 
-def _discover_functionapp_aliases(source: str) -> set[str]:
-    """Extract variable names assigned a supported app container or ``Blueprint()`` call.
-
-    Scans AST assignments like ``app = func.FunctionApp()`` and
-    ``bp = Blueprint()`` to discover alias names used for decorators.
-    Returns the set of discovered names, or ``{"app"}`` when none are found.
-    """
+def _assigned_app_names(source: str) -> set[str]:
+    """Return variable names assigned a supported app container or ``Blueprint()`` call."""
     try:
         tree = parse_source(source)
     except SyntaxError:
-        return {"app"}
+        return set()
 
     target_attrs = FUNCTION_APP_CONTAINERS | {"Blueprint"}
     import_aliases = _resolve_import_aliases(tree, target_attrs)
@@ -341,7 +336,49 @@ def _discover_functionapp_aliases(source: str) -> set[str]:
                 for target in node.targets:
                     if isinstance(target, ast.Name):
                         names.add(target.id)
-    return names or {"app"}
+    return names
+
+
+def _discover_functionapp_aliases(source: str) -> set[str]:
+    """Extract variable names assigned a supported app container or ``Blueprint()`` call.
+
+    Scans AST assignments like ``app = func.FunctionApp()`` and
+    ``bp = Blueprint()`` to discover alias names used for decorators.
+    Returns the set of discovered names, or ``{"app"}`` when none are found.
+    """
+    return _assigned_app_names(source) or {"app"}
+
+
+def _project_app_aliases(path: Path) -> dict[Path, set[str]]:
+    """Map each project file to the app/Blueprint names usable as decorator receivers.
+
+    Beyond names assigned in the file itself, a ``from <module> import name`` that
+    brings in a name assigned ``FunctionApp()``/``Blueprint()`` in another project
+    file counts too, so a Blueprint defined in one module and imported by the
+    modules that register routes on it is recognized. Imports are matched by name
+    only; no project code is executed.
+    """
+    contents = list(_iter_project_py_contents(path))
+    project_names: set[str] = set()
+    for _py_file, content in contents:
+        project_names |= _assigned_app_names(content)
+    aliases: dict[Path, set[str]] = {}
+    for py_file, content in contents:
+        names = _discover_functionapp_aliases(content)
+        try:
+            tree = parse_source(content)
+        except SyntaxError:
+            aliases[py_file] = names
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                names.update(
+                    alias.asname or alias.name
+                    for alias in node.names
+                    if alias.name in project_names
+                )
+        aliases[py_file] = names
+    return aliases
 
 
 def _collect_blueprint_aliases(source: str) -> set[str]:
@@ -739,12 +776,13 @@ def _collect_inverted_decorator_order(
     never part of this check.
     """
     inverted: list[tuple[str, int, str]] = []
+    project_aliases = _project_app_aliases(path)
     for py_file, content in _iter_project_py_contents(path):
         try:
             tree = parse_source(content)
         except SyntaxError:
             continue
-        app_aliases = _discover_functionapp_aliases(content)
+        app_aliases = project_aliases[py_file]
         dec_aliases = _toolkit_decorator_aliases(tree)
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -859,12 +897,13 @@ def _collect_routes_missing_validate_http_locations(
     inactive even though the decorator name is present.
     """
     uncovered: list[tuple[str, int, int | None, int]] = []
+    project_aliases = _project_app_aliases(path)
     for py_file, content in _iter_project_py_contents(path):
         try:
             tree = parse_source(content)
         except SyntaxError:
             continue
-        app_aliases = _discover_functionapp_aliases(content)
+        app_aliases = project_aliases[py_file]
         dec_aliases = _toolkit_decorator_aliases(tree)
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
