@@ -46,7 +46,7 @@ installed package version. See the package metadata for the current release.
           "expected": "A supported Azure Functions Python runtime",
           "actual": "Python 3.10.12 (support ends October 2026)",
           "source_url": "https://learn.microsoft.com/azure/azure-functions/supported-languages",
-          "last_verified": "2026-09-17",
+          "last_verified": "2026-12-16",
           "catalog_version": "1.0.0",
           "analysis": { "type": "deterministic" },
           "hint": "Target a Python version with a long support runway. Upgrade a retiring runtime before its Azure Functions end-of-support date.",
