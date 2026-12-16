@@ -349,6 +349,26 @@ def _discover_functionapp_aliases(source: str) -> set[str]:
     return _assigned_app_names(source) or {"app"}
 
 
+def _is_bound_name(source: str, name: str) -> bool:
+    """Return True when ``name`` is bound by an import, def/class, or assignment."""
+    try:
+        tree = parse_source(source)
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            if any((a.asname or a.name.split(".")[0]) == name for a in node.names):
+                return True
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if node.name == name:
+                return True
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Name) and t.id == name for t in targets):
+                return True
+    return False
+
+
 def _project_app_aliases(path: Path) -> dict[Path, set[str]]:
     """Map each project file to the app/Blueprint names usable as decorator receivers.
 
@@ -404,23 +424,31 @@ def _project_app_aliases(path: Path) -> dict[Path, set[str]]:
                 (target, alias.name, alias.asname or alias.name) for alias in node.names
             )
 
-    def exports(py_file: Path, name: str, seen: frozenset[Path]) -> bool:
-        if name in assigned[py_file]:
-            return True
-        if py_file in seen:
-            return False
-        return any(
-            local == name and exports(target, original, seen | {py_file})
-            for target, original, local in imports[py_file]
-        )
+    def exports(py_file: Path, name: str, seen: set[Path]) -> bool:
+        # Iterative walk of the re-export chain (no recursion limit on long chains).
+        stack = [(py_file, name)]
+        visited = {(py_file, name)}
+        while stack:
+            current, current_name = stack.pop()
+            if current_name in assigned[current]:
+                return True
+            for target, original, local in imports[current]:
+                step = (target, original)
+                if local == current_name and target not in seen and step not in visited:
+                    visited.add(step)
+                    stack.append(step)
+        return False
 
     aliases: dict[Path, set[str]] = {}
     for py_file, content in contents:
-        names = _discover_functionapp_aliases(content)
+        names = set(assigned[py_file])
+        # Legacy fallback: a bare ``app`` with no visible binding in the file.
+        if not names and not _is_bound_name(content, "app"):
+            names = {"app"}
         names.update(
             local
             for target, original, local in imports[py_file]
-            if exports(target, original, frozenset({py_file}))
+            if exports(target, original, {py_file})
         )
         aliases[py_file] = names
     return aliases

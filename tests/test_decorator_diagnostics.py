@@ -412,3 +412,61 @@ def test_collect_routes_passes_active_validate_http_below_route(tmp_path: Path) 
         encoding="utf-8",
     )
     assert helpers._collect_routes_missing_validate_http(tmp_path) == []
+
+
+def test_bare_app_import_from_non_app_module_is_not_an_app(tmp_path: Path) -> None:
+    helpers = import_module("azure_functions_doctor.handlers._helpers")
+    for index, module in enumerate(("flask", "unrelated")):
+        project = tmp_path / f"p{index}"
+        project.mkdir()
+        (project / "handlers.py").write_text(
+            f"from {module} import app\n\n"
+            "@validate_http\n@app.route(route='x')\ndef bad(req):\n    return req\n\n"
+            "@app.route(route='y')\ndef bare(req):\n    return req\n",
+            encoding="utf-8",
+        )
+        assert helpers._collect_inverted_decorator_order(project, _ORDER) == []
+        assert helpers._collect_routes_missing_validate_http(project) == []
+
+
+def test_bare_app_import_from_project_app_module_is_an_app(tmp_path: Path) -> None:
+    helpers = import_module("azure_functions_doctor.handlers._helpers")
+    (tmp_path / "shared.py").write_text(
+        "import azure.functions as func\napp = func.FunctionApp()\n", encoding="utf-8"
+    )
+    (tmp_path / "handlers.py").write_text(
+        "from shared import app\n\n"
+        "@validate_http\n@app.route(route='x')\ndef bad(req):\n    return req\n",
+        encoding="utf-8",
+    )
+    assert [
+        lbl for lbl, _ln, _why in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)
+    ] == ["handlers.py:bad"]
+
+
+def test_bare_app_without_visible_binding_keeps_legacy_fallback(tmp_path: Path) -> None:
+    helpers = import_module("azure_functions_doctor.handlers._helpers")
+    (tmp_path / "handlers.py").write_text(
+        "@validate_http\n@app.route(route='x')\ndef bad(req):\n    return req\n",
+        encoding="utf-8",
+    )
+    assert [
+        lbl for lbl, _ln, _why in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)
+    ] == ["handlers.py:bad"]
+
+
+def test_long_reexport_chain_does_not_raise_recursion_error(tmp_path: Path) -> None:
+    helpers = import_module("azure_functions_doctor.handlers._helpers")
+    (tmp_path / "m0.py").write_text(
+        "import azure.functions as func\nbp = func.Blueprint()\n", encoding="utf-8"
+    )
+    for i in range(1, 1100):
+        (tmp_path / f"m{i}.py").write_text(f"from m{i - 1} import bp\n", encoding="utf-8")
+    (tmp_path / "handlers.py").write_text(
+        "from m1099 import bp\n\n"
+        "@validate_http\n@bp.route(route='x')\ndef bad(req):\n    return req\n",
+        encoding="utf-8",
+    )
+    assert [
+        lbl for lbl, _ln, _why in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)
+    ] == ["handlers.py:bad"]
