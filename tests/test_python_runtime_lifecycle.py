@@ -151,7 +151,7 @@ class TestLifecycleHandlerIntegration:
         assert item["status"] == "warn"
         assert item["severity"] == "warning"
         assert item["analysis"] == {"type": "deterministic"}
-        assert item["last_verified"] == "2026-12-16"
+        assert item["last_verified"] == "2026-09-17"
         assert item["catalog_version"] == "1.0.0"
 
     def test_retiring_runtime_surfaces_as_warning_on_last_day_of_end_month(self) -> None:

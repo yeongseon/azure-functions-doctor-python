@@ -15,8 +15,8 @@
       "status": "supported",
       "support_end": { "value": "2026-10", "precision": "month" },
       "source_url": "https://learn.microsoft.com/azure/azure-functions/supported-languages",
-      "last_verified": "2026-12-16",
-      "verification_notes": "Microsoft Learn 'Supported languages' listed Python 3.10 GA end-of-support as 'October 2026' (month precision, no day published); as of 2026-12-16 the page no longer lists Python 3.10 at all, the end date has passed, and the effective status resolves to unsupported."
+      "last_verified": "2026-09-17",
+      "verification_notes": "Microsoft Learn 'Supported languages' listed Python 3.10 GA end-of-support as 'October 2026' (month precision, no day published) when last verified on 2026-09-17. Not re-verified on 2026-12-16: the page no longer lists Python 3.10, and none of the Learn pages re-checked on 2026-12-16 (supported-languages, language-support-policy, functions-reference-python) states the date (the language support policy defers to the Python community schedule). The October 2026 date is kept as the last published value; it has passed, so the effective status resolves to unsupported."
     },
     {
       "fact_id": "python-3.11-eos",

@@ -201,7 +201,9 @@ def _evaluate_functions_runtime_lifecycle(
         fact = cat.functions_runtime_fact(runtime)
         note = ""
         if fact is not None and fact.support_end is not None:
-            note = f" Runtime v1 support ends {fact.support_end.render()}."
+            end = fact.support_end.end_date()
+            verb = "ended" if end is not None and today > end else "ends"
+            note = f" Runtime v1 support {verb} {fact.support_end.render()}."
         detail = (
             "Azure Functions runtime v1 is not compatible with Python "
             "(v1 supports only C#/.NET Framework apps); migrate to runtime v4." + note
