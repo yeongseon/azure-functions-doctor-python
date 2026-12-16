@@ -352,31 +352,76 @@ def _discover_functionapp_aliases(source: str) -> set[str]:
 def _project_app_aliases(path: Path) -> dict[Path, set[str]]:
     """Map each project file to the app/Blueprint names usable as decorator receivers.
 
-    Beyond names assigned in the file itself, a ``from <module> import name`` that
-    brings in a name assigned ``FunctionApp()``/``Blueprint()`` in another project
-    file counts too, so a Blueprint defined in one module and imported by the
-    modules that register routes on it is recognized. Imports are matched by name
-    only; no project code is executed.
+    Beyond names assigned in the file itself, a ``from <module> import name [as x]``
+    counts when ``<module>`` (absolute or relative, module file or package
+    ``__init__.py``) is a project file that assigns ``name`` a
+    ``FunctionApp()``/``Blueprint()`` or itself re-exports it from another project
+    file. Imports of other modules, including project modules that merely use the
+    same name for something else, are ignored. No project code is executed.
     """
     contents = list(_iter_project_py_contents(path))
-    project_names: set[str] = set()
-    for _py_file, content in contents:
-        project_names |= _assigned_app_names(content)
-    aliases: dict[Path, set[str]] = {}
+    assigned: dict[Path, set[str]] = {}
+    imports: dict[Path, list[tuple[Path, str, str]]] = {}
+    modules: dict[tuple[str, ...], Path] = {}
+    parts_of: dict[Path, tuple[str, ...]] = {}
+    for py_file, _content in contents:
+        rel = py_file.relative_to(path).with_suffix("")
+        parts = rel.parts[:-1] if rel.name == "__init__" else rel.parts
+        parts_of[py_file] = parts
+        modules[parts] = py_file
+
+    def find_module(parts: tuple[str, ...]) -> Path | None:
+        if parts in modules:
+            return modules[parts]
+        # An import root below the project root (for example ``src/``): accept a
+        # unique suffix match only.
+        matches = [f for key, f in modules.items() if key[-len(parts) :] == parts and parts]
+        return matches[0] if len(matches) == 1 else None
+
     for py_file, content in contents:
-        names = _discover_functionapp_aliases(content)
+        assigned[py_file] = _assigned_app_names(content)
+        imports[py_file] = []
         try:
             tree = parse_source(content)
         except SyntaxError:
-            aliases[py_file] = names
             continue
+        is_package = py_file.name == "__init__.py"
         for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom):
-                names.update(
-                    alias.asname or alias.name
-                    for alias in node.names
-                    if alias.name in project_names
-                )
+            if not isinstance(node, ast.ImportFrom):
+                continue
+            module = tuple(node.module.split(".")) if node.module else ()
+            if node.level:
+                base = parts_of[py_file] if is_package else parts_of[py_file][:-1]
+                keep = len(base) - (node.level - 1)
+                if keep < 0:
+                    continue
+                target = modules.get(base[:keep] + module)
+            else:
+                target = find_module(module)
+            if target is None:
+                continue
+            imports[py_file].extend(
+                (target, alias.name, alias.asname or alias.name) for alias in node.names
+            )
+
+    def exports(py_file: Path, name: str, seen: frozenset[Path]) -> bool:
+        if name in assigned[py_file]:
+            return True
+        if py_file in seen:
+            return False
+        return any(
+            local == name and exports(target, original, seen | {py_file})
+            for target, original, local in imports[py_file]
+        )
+
+    aliases: dict[Path, set[str]] = {}
+    for py_file, content in contents:
+        names = _discover_functionapp_aliases(content)
+        names.update(
+            local
+            for target, original, local in imports[py_file]
+            if exports(target, original, frozenset({py_file}))
+        )
         aliases[py_file] = names
     return aliases
 

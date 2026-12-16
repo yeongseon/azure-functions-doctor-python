@@ -332,6 +332,65 @@ def test_collect_inverted_flags_blueprint_imported_from_another_module(tmp_path:
     ] == ["handlers.py:bad"]
 
 
+def test_cross_module_blueprint_resolves_relative_package_and_reexport(tmp_path: Path) -> None:
+    helpers = import_module("azure_functions_doctor.handlers._helpers")
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    (pkg / "shared.py").write_text(
+        "import azure.functions as func\nbp = func.Blueprint()\n", encoding="utf-8"
+    )
+    # __init__ re-exports; a sibling imports it with an ``as`` alias.
+    (pkg / "__init__.py").write_text("from .shared import bp\n", encoding="utf-8")
+    (pkg / "routes.py").write_text(
+        "from . import shared\nfrom pkg import bp as b\n\n"
+        "@validate_http\n@b.route(route='x')\ndef bad(req):\n    return req\n",
+        encoding="utf-8",
+    )
+    assert [
+        lbl for lbl, _ln, _why in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)
+    ] == ["pkg/routes.py:bad"]
+
+
+def test_unrelated_module_exporting_same_name_is_not_an_app(tmp_path: Path) -> None:
+    # ``bp``/``app`` imported from a module that does not make them an app, while
+    # another module does: the import must not be treated as a Blueprint.
+    helpers = import_module("azure_functions_doctor.handlers._helpers")
+    (tmp_path / "real.py").write_text(
+        "import azure.functions as func\nbp = func.Blueprint()\nfa = func.FunctionApp()\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "other.py").write_text("bp = object()\nfa = object()\n", encoding="utf-8")
+    (tmp_path / "handlers.py").write_text(
+        "from other import bp, fa\n\n"
+        "@validate_http\n@bp.route(route='x')\ndef a(req):\n    return req\n\n"
+        "@validate_http\n@fa.route(route='y')\ndef b(req):\n    return req\n",
+        encoding="utf-8",
+    )
+    assert helpers._collect_inverted_decorator_order(tmp_path, _ORDER) == []
+    assert helpers._collect_routes_missing_validate_http(tmp_path) == []
+
+
+def test_duplicate_name_across_modules_resolves_by_import_source(tmp_path: Path) -> None:
+    helpers = import_module("azure_functions_doctor.handlers._helpers")
+    (tmp_path / "good.py").write_text(
+        "import azure.functions as func\nbp = func.Blueprint()\n", encoding="utf-8"
+    )
+    (tmp_path / "bad.py").write_text("bp = {}\n", encoding="utf-8")
+    (tmp_path / "uses_good.py").write_text(
+        "from good import bp\n\n"
+        "@validate_http\n@bp.route(route='x')\ndef flagged(req):\n    return req\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "uses_bad.py").write_text(
+        "from bad import bp\n\n"
+        "@validate_http\n@bp.route(route='y')\ndef ignored(req):\n    return req\n",
+        encoding="utf-8",
+    )
+    assert [
+        lbl for lbl, _ln, _why in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)
+    ] == ["uses_good.py:flagged"]
+
+
 def test_collect_routes_resolves_blueprint_imported_from_another_module(tmp_path: Path) -> None:
     helpers = import_module("azure_functions_doctor.handlers._helpers")
     _write_cross_module_blueprint(
