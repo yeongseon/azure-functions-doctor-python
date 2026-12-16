@@ -313,17 +313,12 @@ def _source_contains_langgraph_functionapp_export(source: str) -> bool:
     return False
 
 
-def _discover_functionapp_aliases(source: str) -> set[str]:
-    """Extract variable names assigned a supported app container or ``Blueprint()`` call.
-
-    Scans AST assignments like ``app = func.FunctionApp()`` and
-    ``bp = Blueprint()`` to discover alias names used for decorators.
-    Returns the set of discovered names, or ``{"app"}`` when none are found.
-    """
+def _assigned_app_names(source: str) -> set[str]:
+    """Return variable names assigned a supported app container or ``Blueprint()`` call."""
     try:
         tree = parse_source(source)
     except SyntaxError:
-        return {"app"}
+        return set()
 
     target_attrs = FUNCTION_APP_CONTAINERS | {"Blueprint"}
     import_aliases = _resolve_import_aliases(tree, target_attrs)
@@ -341,7 +336,122 @@ def _discover_functionapp_aliases(source: str) -> set[str]:
                 for target in node.targets:
                     if isinstance(target, ast.Name):
                         names.add(target.id)
-    return names or {"app"}
+    return names
+
+
+def _discover_functionapp_aliases(source: str) -> set[str]:
+    """Extract variable names assigned a supported app container or ``Blueprint()`` call.
+
+    Scans AST assignments like ``app = func.FunctionApp()`` and
+    ``bp = Blueprint()`` to discover alias names used for decorators.
+    Returns the set of discovered names, or ``{"app"}`` when none are found.
+    """
+    return _assigned_app_names(source) or {"app"}
+
+
+def _is_bound_name(source: str, name: str) -> bool:
+    """Return True when ``name`` is bound by an import, def/class, or assignment."""
+    try:
+        tree = parse_source(source)
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            if any((a.asname or a.name.split(".")[0]) == name for a in node.names):
+                return True
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if node.name == name:
+                return True
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Name) and t.id == name for t in targets):
+                return True
+    return False
+
+
+def _project_app_aliases(path: Path) -> dict[Path, set[str]]:
+    """Map each project file to the app/Blueprint names usable as decorator receivers.
+
+    Beyond names assigned in the file itself, a ``from <module> import name [as x]``
+    counts when ``<module>`` (absolute or relative, module file or package
+    ``__init__.py``) is a project file that assigns ``name`` a
+    ``FunctionApp()``/``Blueprint()`` or itself re-exports it from another project
+    file. Imports of other modules, including project modules that merely use the
+    same name for something else, are ignored. No project code is executed.
+    """
+    contents = list(_iter_project_py_contents(path))
+    assigned: dict[Path, set[str]] = {}
+    imports: dict[Path, list[tuple[Path, str, str]]] = {}
+    modules: dict[tuple[str, ...], Path] = {}
+    parts_of: dict[Path, tuple[str, ...]] = {}
+    for py_file, _content in contents:
+        rel = py_file.relative_to(path).with_suffix("")
+        parts = rel.parts[:-1] if rel.name == "__init__" else rel.parts
+        parts_of[py_file] = parts
+        modules[parts] = py_file
+
+    def find_module(parts: tuple[str, ...]) -> Path | None:
+        if parts in modules:
+            return modules[parts]
+        # An import root below the project root (for example ``src/``): accept a
+        # unique suffix match only.
+        matches = [f for key, f in modules.items() if key[-len(parts) :] == parts and parts]
+        return matches[0] if len(matches) == 1 else None
+
+    for py_file, content in contents:
+        assigned[py_file] = _assigned_app_names(content)
+        imports[py_file] = []
+        try:
+            tree = parse_source(content)
+        except SyntaxError:
+            continue
+        is_package = py_file.name == "__init__.py"
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom):
+                continue
+            module = tuple(node.module.split(".")) if node.module else ()
+            if node.level:
+                base = parts_of[py_file] if is_package else parts_of[py_file][:-1]
+                keep = len(base) - (node.level - 1)
+                if keep < 0:
+                    continue
+                target = modules.get(base[:keep] + module)
+            else:
+                target = find_module(module)
+            if target is None:
+                continue
+            imports[py_file].extend(
+                (target, alias.name, alias.asname or alias.name) for alias in node.names
+            )
+
+    def exports(py_file: Path, name: str, seen: set[Path]) -> bool:
+        # Iterative walk of the re-export chain (no recursion limit on long chains).
+        stack = [(py_file, name)]
+        visited = {(py_file, name)}
+        while stack:
+            current, current_name = stack.pop()
+            if current_name in assigned[current]:
+                return True
+            for target, original, local in imports[current]:
+                step = (target, original)
+                if local == current_name and target not in seen and step not in visited:
+                    visited.add(step)
+                    stack.append(step)
+        return False
+
+    aliases: dict[Path, set[str]] = {}
+    for py_file, content in contents:
+        names = set(assigned[py_file])
+        # Legacy fallback: a bare ``app`` with no visible binding in the file.
+        if not names and not _is_bound_name(content, "app"):
+            names = {"app"}
+        names.update(
+            local
+            for target, original, local in imports[py_file]
+            if exports(target, original, {py_file})
+        )
+        aliases[py_file] = names
+    return aliases
 
 
 def _collect_blueprint_aliases(source: str) -> set[str]:
@@ -739,12 +849,13 @@ def _collect_inverted_decorator_order(
     never part of this check.
     """
     inverted: list[tuple[str, int, str]] = []
+    project_aliases = _project_app_aliases(path)
     for py_file, content in _iter_project_py_contents(path):
         try:
             tree = parse_source(content)
         except SyntaxError:
             continue
-        app_aliases = _discover_functionapp_aliases(content)
+        app_aliases = project_aliases[py_file]
         dec_aliases = _toolkit_decorator_aliases(tree)
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -859,12 +970,13 @@ def _collect_routes_missing_validate_http_locations(
     inactive even though the decorator name is present.
     """
     uncovered: list[tuple[str, int, int | None, int]] = []
+    project_aliases = _project_app_aliases(path)
     for py_file, content in _iter_project_py_contents(path):
         try:
             tree = parse_source(content)
         except SyntaxError:
             continue
-        app_aliases = _discover_functionapp_aliases(content)
+        app_aliases = project_aliases[py_file]
         dec_aliases = _toolkit_decorator_aliases(tree)
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
