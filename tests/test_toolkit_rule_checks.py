@@ -311,6 +311,21 @@ def test_langgraph_anonymous_auth_skipped_without_langgraph(tmp_path: Path) -> N
     assert _status("langgraph_anonymous_auth", tmp_path) == "skip"
 
 
+def test_langgraph_anonymous_auth_ignores_route_on_imported_non_azure_name(
+    tmp_path: Path,
+) -> None:
+    _write(
+        tmp_path,
+        "function_app.py",
+        "import langgraph\n"
+        "from flask import app\n\n"
+        "@app.route(route='x', auth_level='anonymous')\n"
+        "def handler(req):\n"
+        "    return req\n",
+    )
+    assert _collect_anonymous_auth_routes(tmp_path) == []
+
+
 def test_langgraph_anonymous_auth_flag_missing(tmp_path: Path) -> None:
     _write(
         tmp_path,

@@ -71,6 +71,20 @@ from azure_functions_doctor.handlers import Rule
             "fail",
             id="unrelated-lookalike",
         ),
+        pytest.param(
+            "from flask import app\n@app.route('/health')\ndef health(): return 'ok'\n",
+            False,
+            "unknown",
+            "fail",
+            id="decorator-on-imported-non-azure-app",
+        ),
+        pytest.param(
+            "from shared import *\n@app.route(route='health')\ndef health(req): return 'ok'\n",
+            False,
+            "v2",
+            "pass",
+            id="decorator-on-unbound-app",
+        ),
     ],
 )
 def test_full_json_model_rule_agrees_with_preflight(

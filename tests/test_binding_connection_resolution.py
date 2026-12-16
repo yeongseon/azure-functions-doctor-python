@@ -84,6 +84,15 @@ class TestCollectBindingConnections:
         (tmp_path / "function_app.py").write_text(src, encoding="utf-8")
         assert _collect_binding_connections(tmp_path) == []
 
+    def test_ignores_decorators_on_imported_non_azure_name(self, tmp_path: Path) -> None:
+        src = (
+            "from flask import app\n\n"
+            "@app.blob_trigger(connection='StorageConnection')\n"
+            "def h(b):\n    pass\n"
+        )
+        (tmp_path / "function_app.py").write_text(src, encoding="utf-8")
+        assert _collect_binding_connections(tmp_path) == []
+
     def test_syntax_error_file_skipped(self, tmp_path: Path) -> None:
         (tmp_path / "broken.py").write_text("def (:", encoding="utf-8")
         assert _collect_binding_connections(tmp_path) == []

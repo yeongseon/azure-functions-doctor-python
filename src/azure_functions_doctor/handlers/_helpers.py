@@ -349,17 +349,29 @@ def _discover_functionapp_aliases(source: str) -> set[str]:
     return _assigned_app_names(source) or {"app"}
 
 
+def _is_imported_name(source: str, name: str) -> bool:
+    """Return True when ``name`` is bound by an import statement."""
+    try:
+        tree = parse_source(source)
+    except SyntaxError:
+        return False
+    return any(
+        isinstance(node, (ast.Import, ast.ImportFrom))
+        and any((a.asname or a.name.split(".")[0]) == name for a in node.names)
+        for node in ast.walk(tree)
+    )
+
+
 def _is_bound_name(source: str, name: str) -> bool:
     """Return True when ``name`` is bound by an import, def/class, or assignment."""
+    if _is_imported_name(source, name):
+        return True
     try:
         tree = parse_source(source)
     except SyntaxError:
         return False
     for node in ast.walk(tree):
-        if isinstance(node, (ast.Import, ast.ImportFrom)):
-            if any((a.asname or a.name.split(".")[0]) == name for a in node.names):
-                return True
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             if node.name == name:
                 return True
         elif isinstance(node, (ast.Assign, ast.AnnAssign)):
@@ -1160,12 +1172,13 @@ def _collect_anonymous_auth_routes(
     True, routes without any ``auth_level`` keyword are also reported.
     """
     flagged: list[tuple[str, int]] = []
+    project_aliases = _project_app_aliases(path)
     for py_file, content in _iter_project_py_contents(path):
         try:
             tree = parse_source(content)
         except SyntaxError:
             continue
-        app_aliases = _discover_functionapp_aliases(content)
+        app_aliases = project_aliases[py_file]
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
@@ -1212,12 +1225,13 @@ def _collect_binding_connections(path: Path) -> list[tuple[str, str, int]]:
     ``connection`` keyword, without hard-coding a decorator whitelist.
     """
     references: list[tuple[str, str, int]] = []
+    project_aliases = _project_app_aliases(path)
     for py_file, content in _iter_project_py_contents(path):
         try:
             tree = parse_source(content)
         except SyntaxError:
             continue
-        app_aliases = _discover_functionapp_aliases(content)
+        app_aliases = project_aliases[py_file]
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
@@ -1457,20 +1471,25 @@ def _collect_unsupported_metadata_versions(
     return found
 
 
-def _source_contains_ast(source: str, identifier: str) -> bool:
+def _source_contains_ast(source: str, identifier: str, app_aliases: set[str] | None = None) -> bool:
     """Return True when the source contains a decorator like ``@identifier.xxx``.
 
     ``identifier`` may be a pipe-separated list (e.g. ``"app|bp"``) to match
     any of the given names, which covers both ``@app.route()`` and the
-    Blueprint-style ``@bp.route()``.
+    Blueprint-style ``@bp.route()``. A listed name stops counting when the file
+    imports it (for example ``from flask import app``) unless the import resolves
+    to a project module that defines the app or Blueprint. A name the file
+    assigns itself still counts, so wrapped or factory-built apps keep being
+    detected.
 
     Additionally, ``FunctionApp()`` and ``Blueprint()`` variable assignments are
     discovered automatically so that custom aliases (e.g. ``fa = func.FunctionApp()``)
-    are recognised even when they are not listed in ``identifier``.
+    are recognised even when they are not listed in ``identifier``. Pass
+    *app_aliases* (from :func:`_project_app_aliases`) to also accept names imported
+    from a project module.
     """
-    identifiers = set(identifier.split("|"))
-    # Merge in dynamically-discovered aliases
-    identifiers |= _discover_functionapp_aliases(source)
+    identifiers = {name for name in identifier.split("|") if not _is_imported_name(source, name)}
+    identifiers |= _assigned_app_names(source) if app_aliases is None else app_aliases
     try:
         tree = parse_source(source)
     except SyntaxError:
