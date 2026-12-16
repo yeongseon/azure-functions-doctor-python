@@ -288,21 +288,38 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.9"
+          require-checksums: true
+
       - name: Install minimum declared dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install build==1.2.2.post1 pytest pytest-cov
-          pip install "jsonschema" "packaging" "rich" "typer==0.13.0" "requests"
-          pip install -e ".[dev]" --no-deps
+          uv pip compile pyproject.toml --resolution lowest-direct --python-version 3.11 -o minimum-requirements.txt
+          uv pip install --system --python "$(command -v python)" -c minimum-requirements.txt -r pyproject.toml build==1.2.2.post1 pytest pytest-cov requests
+          uv pip install --system --python "$(command -v python)" -e . --no-deps
 
       - name: Assert the declared runtime dependency floors are resolved
         run: |
           python - <<'PY'
-          from importlib.metadata import version
+          from importlib.metadata import requires, version
 
-          resolved = version("typer")
-          print(f"resolved typer={resolved}")
-          assert resolved == "0.13.0"
+          from packaging.requirements import Requirement
+          from packaging.version import Version
+
+          checked = 0
+          for raw in requires("azure-functions-doctor"):
+              req = Requirement(raw)
+              if req.marker is not None:
+                  continue
+              floors = [s.version for s in req.specifier if s.operator == ">="]
+              assert len(floors) == 1, f"{req.name} must declare exactly one >= floor, got {req}"
+              resolved = version(req.name)
+              print(f"resolved {req.name}={resolved} (floor {floors[0]})")
+              assert Version(resolved) == Version(floors[0])
+              checked += 1
+          assert checked, "no runtime dependency floors found"
           PY
 
       - name: Check the minimum dependency environment
