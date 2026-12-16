@@ -602,6 +602,7 @@ def _project_app_aliases(
                     stack.append(step)
         return False
 
+    resolved: dict[tuple[tuple[str, ...], str], bool | None] = {}
     aliases: dict[Path, set[str]] = {}
     for py_file, content in contents:
         names = set(assigned[py_file])
@@ -616,7 +617,9 @@ def _project_app_aliases(
         for module, original, local in external[py_file]:
             if local not in receivers[py_file] or local in names:
                 continue
-            result = _external_exports_app(module, original)
+            if (module, original) not in resolved:
+                resolved[module, original] = _external_exports_app(module, original)
+            result = resolved[module, original]
             if result or (result is None and accept_unresolved_app and local == "app"):
                 names.add(local)
         aliases[py_file] = names

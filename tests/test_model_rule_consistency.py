@@ -1,9 +1,11 @@
 """The full CLI report must use the same model decision as its preflight gate."""
 
 from collections.abc import Callable
+import importlib.util
 import json
 from pathlib import Path
 from typing import Any, cast
+from unittest.mock import patch
 
 import pytest
 from typer.testing import CliRunner
@@ -11,6 +13,7 @@ from typer.testing import CliRunner
 from azure_functions_doctor.cli import cli as app
 from azure_functions_doctor.doctor import Doctor
 from azure_functions_doctor.handlers import Rule
+from azure_functions_doctor.handlers._helpers import _project_app_aliases
 
 SitePackage = Callable[[str, dict[str, str]], None]
 
@@ -258,3 +261,28 @@ def test_installed_package_source_is_never_executed(
 
     assert report["metadata"]["programming_model"] == "v2"
     assert not marker.exists()
+
+
+def test_installed_module_is_resolved_once_per_scan(
+    tmp_path: Path, site_package: SitePackage
+) -> None:
+    site_package(
+        "sharedpkg",
+        {"__init__.py": "import azure.functions as func\napp = func.FunctionApp()\n"},
+    )
+    for index in range(5):
+        (tmp_path / f"routes_{index}.py").write_text(
+            _IMPORTED_ROUTE.format(module="sharedpkg"), encoding="utf-8"
+        )
+    real = importlib.util.find_spec
+    looked_up: list[str] = []
+
+    def counting(name: str, *args: Any) -> Any:
+        looked_up.append(name)
+        return real(name, *args)
+
+    with patch.object(importlib.util, "find_spec", counting):
+        aliases = _project_app_aliases(tmp_path)
+
+    assert all("app" in names for names in aliases.values())
+    assert looked_up.count("sharedpkg") == 1
