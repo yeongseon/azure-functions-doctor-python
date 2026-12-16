@@ -10,6 +10,8 @@ from importlib import import_module
 from pathlib import Path
 from typing import Any, cast
 
+import pytest
+
 from azure_functions_doctor.handlers._helpers import (
     Rule,
     _collect_anonymous_auth_routes,
@@ -311,6 +313,7 @@ def test_langgraph_anonymous_auth_skipped_without_langgraph(tmp_path: Path) -> N
     assert _status("langgraph_anonymous_auth", tmp_path) == "skip"
 
 
+@pytest.mark.usefixtures("flasklike")
 def test_langgraph_anonymous_auth_ignores_route_on_imported_non_azure_name(
     tmp_path: Path,
 ) -> None:
@@ -318,7 +321,7 @@ def test_langgraph_anonymous_auth_ignores_route_on_imported_non_azure_name(
         tmp_path,
         "function_app.py",
         "import langgraph\n"
-        "from flask import app\n\n"
+        "from flasklike import app\n\n"
         "@app.route(route='x', auth_level='anonymous')\n"
         "def handler(req):\n"
         "    return req\n",

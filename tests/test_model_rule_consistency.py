@@ -1,7 +1,9 @@
 """The full CLI report must use the same model decision as its preflight gate."""
 
+from collections.abc import Callable
 import json
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 from typer.testing import CliRunner
@@ -9,6 +11,8 @@ from typer.testing import CliRunner
 from azure_functions_doctor.cli import cli as app
 from azure_functions_doctor.doctor import Doctor
 from azure_functions_doctor.handlers import Rule
+
+SitePackage = Callable[[str, dict[str, str]], None]
 
 
 @pytest.mark.parametrize(
@@ -72,13 +76,6 @@ from azure_functions_doctor.handlers import Rule
             id="unrelated-lookalike",
         ),
         pytest.param(
-            "from flask import app\n@app.route('/health')\ndef health(): return 'ok'\n",
-            False,
-            "unknown",
-            "fail",
-            id="decorator-on-imported-non-azure-app",
-        ),
-        pytest.param(
             "from shared import *\n@app.route(route='health')\ndef health(req): return 'ok'\n",
             False,
             "v2",
@@ -135,3 +132,129 @@ def test_explicit_rule_with_model_id_keeps_its_condition(tmp_path: Path) -> None
     results = Doctor(str(tmp_path)).run_all_checks([rule])
 
     assert results[0]["items"][0]["status"] == "fail"
+
+
+_IMPORTED_ROUTE = (
+    "import langgraph\n"
+    "from {module} import app\n\n"
+    "@app.queue_trigger(arg_name='m', queue_name='q', connection='MISSING_CONN')\n"
+    "def q(m): pass\n\n"
+    "@app.route(route='hi', auth_level='anonymous')\n"
+    "def hi(req): return 'ok'\n"
+)
+
+
+def _doctor_report(project: Path) -> dict[str, Any]:
+    (project / "host.json").write_text('{"version": "2.0"}', encoding="utf-8")
+    result = CliRunner().invoke(
+        app, ["doctor", "--path", str(project), "--profile", "full", "--format", "json"]
+    )
+    return cast(dict[str, Any], json.loads(result.stdout))
+
+
+def _flagged_other(report: dict[str, Any]) -> list[str]:
+    return [
+        item["rule_id"]
+        for section in report["results"]
+        for item in section["items"]
+        if "other.py" in item["value"]
+    ]
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param(
+            {"__init__.py": "import azure.functions as func\napp = func.FunctionApp()\n"},
+            id="installed-package-exports-functionapp",
+        ),
+        pytest.param(
+            {
+                "__init__.py": "from ._impl import app\n",
+                "_impl.py": "import azure.functions as func\napp = func.Blueprint()\n",
+            },
+            id="installed-package-reexports-blueprint",
+        ),
+        pytest.param(
+            {
+                "__init__.py": "from .sub import app\n",
+                "sub/__init__.py": "from azure_functions_langgraph import LangGraphApp\n"
+                "adapter = LangGraphApp()\napp = adapter.function_app\n",
+            },
+            id="installed-package-adapter-export",
+        ),
+    ],
+)
+def test_app_imported_from_installed_package_still_counts(
+    tmp_path: Path, site_package: SitePackage, files: dict[str, str]
+) -> None:
+    # Given an installed package whose source exports an application.
+    site_package("fakeapppkg", files)
+    (tmp_path / "other.py").write_text(
+        _IMPORTED_ROUTE.format(module="fakeapppkg"), encoding="utf-8"
+    )
+
+    report = _doctor_report(tmp_path)
+
+    # Then the project is v2 and the rules see its routes and bindings.
+    assert report["metadata"]["programming_model"] == "v2"
+    assert {"check_binding_connection_resolution", "check_langgraph_anonymous_auth"} <= set(
+        _flagged_other(report)
+    )
+
+
+@pytest.mark.usefixtures("flasklike")
+def test_app_imported_from_installed_module_without_app_is_excluded(tmp_path: Path) -> None:
+    # Given a real function app plus a file whose `app` is an installed non-Azure submodule.
+    (tmp_path / "function_app.py").write_text(
+        "import azure.functions as func\napp = func.FunctionApp()\n", encoding="utf-8"
+    )
+    (tmp_path / "other.py").write_text(_IMPORTED_ROUTE.format(module="flasklike"), encoding="utf-8")
+
+    report = _doctor_report(tmp_path)
+
+    assert report["metadata"]["programming_model"] == "v2"
+    assert _flagged_other(report) == []
+
+
+@pytest.mark.usefixtures("flasklike")
+def test_project_only_importing_a_non_azure_app_is_not_v2(tmp_path: Path) -> None:
+    (tmp_path / "other.py").write_text(_IMPORTED_ROUTE.format(module="flasklike"), encoding="utf-8")
+
+    report = _doctor_report(tmp_path)
+
+    assert report["metadata"]["programming_model"] == "unknown"
+
+
+def test_app_imported_from_unresolvable_module_keeps_legacy_behavior(tmp_path: Path) -> None:
+    # Given a module Doctor cannot find (not installed in its environment).
+    (tmp_path / "other.py").write_text(
+        _IMPORTED_ROUTE.format(module="not_installed_anywhere_pkg"), encoding="utf-8"
+    )
+
+    report = _doctor_report(tmp_path)
+
+    assert report["metadata"]["programming_model"] == "v2"
+    assert "check_binding_connection_resolution" in _flagged_other(report)
+
+
+def test_installed_package_source_is_never_executed(
+    tmp_path: Path, site_package: SitePackage
+) -> None:
+    marker = tmp_path / "executed"
+    site_package(
+        "sideeffectpkg",
+        {
+            "__init__.py": f"open({str(marker)!r}, 'w').close()\n"
+            "import azure.functions as func\napp = func.FunctionApp()\n"
+        },
+    )
+    (tmp_path / "project").mkdir()
+    (tmp_path / "project" / "other.py").write_text(
+        _IMPORTED_ROUTE.format(module="sideeffectpkg"), encoding="utf-8"
+    )
+
+    report = _doctor_report(tmp_path / "project")
+
+    assert report["metadata"]["programming_model"] == "v2"
+    assert not marker.exists()

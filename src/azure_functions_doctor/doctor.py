@@ -290,7 +290,7 @@ class Doctor:
         ``FunctionApp`` / ``Blueprint`` aliases) and the project file iterator
         that respects excluded directories.
         """
-        project_aliases = _project_app_aliases(self.project_path)
+        project_aliases = _project_app_aliases(self.project_path, accept_unresolved_app=True)
         for py_file, content in _iter_project_py_contents(self.project_path):
             if _source_contains_ast(content, "app", project_aliases[py_file]):
                 return True

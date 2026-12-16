@@ -2,6 +2,7 @@ import ast
 from collections.abc import Callable, Iterable, Iterator
 import contextvars
 from fnmatch import fnmatch
+import importlib.util
 from pathlib import Path
 import re
 import sys
@@ -381,19 +382,156 @@ def _is_bound_name(source: str, name: str) -> bool:
     return False
 
 
-def _project_app_aliases(path: Path) -> dict[Path, set[str]]:
+_EXTERNAL_RESOLVE_DEPTH = 8
+
+
+def _locate_external_module(parts: tuple[str, ...]) -> tuple[Path | None, list[str]] | None:
+    """Find an importable module's source file without importing it.
+
+    Returns ``(source_file, package_search_dirs)`` (``source_file`` is ``None`` for a
+    namespace package) or ``None`` when the module is not installed or has no readable
+    Python source. Only the top-level name goes through ``importlib.util.find_spec``
+    (which does not import it); submodules are located on disk below it.
+    """
+    try:
+        spec = importlib.util.find_spec(parts[0])
+    except (ImportError, ValueError):
+        return None
+    if spec is None:
+        return None
+    dirs = [str(p) for p in spec.submodule_search_locations or []]
+    origin = spec.origin if spec.has_location and spec.origin else None
+    source = Path(origin) if origin and origin.endswith(".py") else None
+    if source is None and not dirs:
+        return None
+    for part in parts[1:]:
+        found: Path | None = None
+        for directory in dirs:
+            for candidate in (
+                Path(directory) / part / "__init__.py",
+                Path(directory) / f"{part}.py",
+            ):
+                if candidate.is_file():
+                    found = candidate
+                    break
+            if found is not None:
+                break
+        if found is None:
+            return None
+        source = found
+        dirs = [str(found.parent)] if found.name == "__init__.py" else []
+    return source, dirs
+
+
+def _external_exports_app(
+    parts: tuple[str, ...],
+    name: str,
+    depth: int = 0,
+    seen: frozenset[tuple[str, ...]] = frozenset(),
+) -> bool | None:
+    """Tell whether ``from <parts> import name`` yields a FunctionApp/Blueprint.
+
+    Reads the module source with ``ast`` only; nothing is imported or executed.
+    ``True``: the module (or a re-export it follows) assigns ``name`` a
+    ``FunctionApp()``/``Blueprint()`` or an ``adapter.function_app`` export.
+    ``False``: the module resolves and clearly does not (a submodule, class,
+    function, or plain value). ``None``: it cannot be resolved or inspected
+    (not installed, compiled, star import, ``__getattr__``, depth/cycle guard).
+    """
+    key = (*parts, name)
+    if depth > _EXTERNAL_RESOLVE_DEPTH or key in seen:
+        return None
+    located = _locate_external_module(parts)
+    if located is None:
+        return None
+    source_file, dirs = located
+    if source_file is None:
+        return False if any((Path(d) / f"{name}.py").is_file() for d in dirs) else None
+    # A submodule of the package shadows nothing here: ``from pkg import app`` with
+    # pkg/app.py binds the module, not an application object.
+    if source_file.name == "__init__.py" and any(
+        (Path(d) / f"{name}.py").is_file() or (Path(d) / name / "__init__.py").is_file()
+        for d in dirs
+    ):
+        init_text = _read_project_python_file(source_file)
+        if init_text is None or not _is_bound_name(init_text, name):
+            return False
+    content = _read_project_python_file(source_file)
+    if content is None:
+        return None
+    try:
+        tree = parse_source(content)
+    except (SyntaxError, RecursionError, MemoryError, ValueError):
+        return None
+    if name in _assigned_app_names(content):
+        return True
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Assign)
+            and isinstance(node.value, ast.Attribute)
+            and node.value.attr == "function_app"
+            and any(isinstance(t, ast.Name) and t.id == name for t in node.targets)
+        ):
+            return _source_contains_langgraph_functionapp_export(content)
+    inconclusive = False
+    is_package = source_file.name == "__init__.py"
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            if any(a.name == "*" for a in node.names):
+                inconclusive = True
+                continue
+            for alias in node.names:
+                if (alias.asname or alias.name) != name:
+                    continue
+                if node.level:
+                    base = parts if is_package else parts[:-1]
+                    keep = len(base) - (node.level - 1)
+                    if keep < 0:
+                        inconclusive = True
+                        continue
+                    module = (*base[:keep], *(node.module.split(".") if node.module else ()))
+                elif node.module:
+                    module = tuple(node.module.split("."))
+                else:
+                    continue
+                if not module:
+                    inconclusive = True
+                    continue
+                result = _external_exports_app(module, alias.name, depth + 1, seen | {key})
+                if result:
+                    return True
+                if result is None:
+                    inconclusive = True
+        elif isinstance(node, ast.FunctionDef) and node.name == "__getattr__":
+            inconclusive = True
+    return None if inconclusive else False
+
+
+def _project_app_aliases(
+    path: Path, *, accept_unresolved_app: bool = False
+) -> dict[Path, set[str]]:
     """Map each project file to the app/Blueprint names usable as decorator receivers.
 
     Beyond names assigned in the file itself, a ``from <module> import name [as x]``
     counts when ``<module>`` (absolute or relative, module file or package
     ``__init__.py``) is a project file that assigns ``name`` a
     ``FunctionApp()``/``Blueprint()`` or itself re-exports it from another project
-    file. Imports of other modules, including project modules that merely use the
-    same name for something else, are ignored. No project code is executed.
+    file. Project modules that merely use the same name for something else are ignored.
+
+    A name imported from a module outside the project and used as a decorator receiver
+    is resolved from the module's source without importing it (see
+    :func:`_external_exports_app`): it counts when that source exports an app, is
+    ignored when the module resolves and clearly exports none (``from flask import
+    app`` is a submodule). A bare ``app`` from a module that cannot be resolved (not
+    installed where Doctor runs, compiled, star import) counts only when
+    *accept_unresolved_app* is set, which keeps the earlier behavior of the route,
+    binding and programming-model checks; the decorator-order checks leave it off.
+    No project or third-party code is executed.
     """
     contents = list(_iter_project_py_contents(path))
     assigned: dict[Path, set[str]] = {}
     imports: dict[Path, list[tuple[Path, str, str]]] = {}
+    external: dict[Path, list[tuple[tuple[str, ...], str, str]]] = {}
     modules: dict[tuple[str, ...], Path] = {}
     parts_of: dict[Path, tuple[str, ...]] = {}
     for py_file, _content in contents:
@@ -410,15 +548,24 @@ def _project_app_aliases(path: Path) -> dict[Path, set[str]]:
         matches = [f for key, f in modules.items() if key[-len(parts) :] == parts and parts]
         return matches[0] if len(matches) == 1 else None
 
+    receivers: dict[Path, set[str]] = {}
     for py_file, content in contents:
         assigned[py_file] = _assigned_app_names(content)
         imports[py_file] = []
+        external[py_file] = []
+        receivers[py_file] = set()
         try:
             tree = parse_source(content)
         except SyntaxError:
             continue
         is_package = py_file.name == "__init__.py"
         for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                for dec in node.decorator_list:
+                    target = dec.func if isinstance(dec, ast.Call) else dec
+                    if isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name):
+                        receivers[py_file].add(target.value.id)
+                continue
             if not isinstance(node, ast.ImportFrom):
                 continue
             module = tuple(node.module.split(".")) if node.module else ()
@@ -427,13 +574,17 @@ def _project_app_aliases(path: Path) -> dict[Path, set[str]]:
                 keep = len(base) - (node.level - 1)
                 if keep < 0:
                     continue
-                target = modules.get(base[:keep] + module)
+                target_file = modules.get(base[:keep] + module)
             else:
-                target = find_module(module)
-            if target is None:
+                target_file = find_module(module)
+            if target_file is None:
+                if module and not node.level:
+                    external[py_file].extend(
+                        (module, alias.name, alias.asname or alias.name) for alias in node.names
+                    )
                 continue
             imports[py_file].extend(
-                (target, alias.name, alias.asname or alias.name) for alias in node.names
+                (target_file, alias.name, alias.asname or alias.name) for alias in node.names
             )
 
     def exports(py_file: Path, name: str, seen: set[Path]) -> bool:
@@ -462,6 +613,12 @@ def _project_app_aliases(path: Path) -> dict[Path, set[str]]:
             for target, original, local in imports[py_file]
             if exports(target, original, {py_file})
         )
+        for module, original, local in external[py_file]:
+            if local not in receivers[py_file] or local in names:
+                continue
+            result = _external_exports_app(module, original)
+            if result or (result is None and accept_unresolved_app and local == "app"):
+                names.add(local)
         aliases[py_file] = names
     return aliases
 
@@ -1172,7 +1329,7 @@ def _collect_anonymous_auth_routes(
     True, routes without any ``auth_level`` keyword are also reported.
     """
     flagged: list[tuple[str, int]] = []
-    project_aliases = _project_app_aliases(path)
+    project_aliases = _project_app_aliases(path, accept_unresolved_app=True)
     for py_file, content in _iter_project_py_contents(path):
         try:
             tree = parse_source(content)
@@ -1225,7 +1382,7 @@ def _collect_binding_connections(path: Path) -> list[tuple[str, str, int]]:
     ``connection`` keyword, without hard-coding a decorator whitelist.
     """
     references: list[tuple[str, str, int]] = []
-    project_aliases = _project_app_aliases(path)
+    project_aliases = _project_app_aliases(path, accept_unresolved_app=True)
     for py_file, content in _iter_project_py_contents(path):
         try:
             tree = parse_source(content)

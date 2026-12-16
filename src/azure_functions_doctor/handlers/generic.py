@@ -421,7 +421,7 @@ class GenericHandlers:
             ast_identifier = "|".join(p.strip().lstrip("@").rstrip(".") for p in raw_parts)
             if not ast_identifier:
                 return _create_result("fail", "Invalid 'keyword' for AST mode")
-            project_aliases = _project_app_aliases(path)
+            project_aliases = _project_app_aliases(path, accept_unresolved_app=True)
             for py_file, content in _iter_project_py_contents(path):
                 if _source_contains_ast(content, ast_identifier, project_aliases[py_file]):
                     found = True
