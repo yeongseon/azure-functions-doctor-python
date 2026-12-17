@@ -1,4 +1,16 @@
 # Changelog
+## [0.23.3](https://github.com/yeongseon/azure-functions-doctor-python/compare/v0.23.2...v0.23.3) (2026-12-17)
+
+
+### Bug Fixes
+
+* **deps:** declare minimum versions for jsonschema, packaging and rich ([#766](https://github.com/yeongseon/azure-functions-doctor-python/issues/766)) ([f85458a](https://github.com/yeongseon/azure-functions-doctor-python/commit/f85458a5857f17c49744be378e042b760ae2310f)), closes [#765](https://github.com/yeongseon/azure-functions-doctor-python/issues/765)
+* **rules:** find Blueprint routes imported from another module in decorator checks ([#757](https://github.com/yeongseon/azure-functions-doctor-python/issues/757)) ([154d6d5](https://github.com/yeongseon/azure-functions-doctor-python/commit/154d6d5e8b49fe48c03e3f789e36dde25f92ef53))
+* **rules:** flag [@with](https://github.com/with)_context placed above the route in decorator-order checks ([#754](https://github.com/yeongseon/azure-functions-doctor-python/issues/754)) ([b11f800](https://github.com/yeongseon/azure-functions-doctor-python/commit/b11f8007094a921818496a5f2d6936d4d6c72bd6))
+* **rules:** ignore imported non-Azure app names in route, binding and model checks ([#761](https://github.com/yeongseon/azure-functions-doctor-python/issues/761)) ([5eb62e0](https://github.com/yeongseon/azure-functions-doctor-python/commit/5eb62e049df759f2fcbd8fc3866dc9a3cf7e7197))
+* **rules:** recognize aliased toolkit decorators and report accurate decorator-order detail ([236f0d0](https://github.com/yeongseon/azure-functions-doctor-python/commit/236f0d09125818f5b138e3e68cf2347d84ce3e82))
+* **rules:** recognize aliased toolkit decorators in decorator-order checks ([#737](https://github.com/yeongseon/azure-functions-doctor-python/issues/737)) ([236f0d0](https://github.com/yeongseon/azure-functions-doctor-python/commit/236f0d09125818f5b138e3e68cf2347d84ce3e82))
+
 ## [0.23.2](https://github.com/yeongseon/azure-functions-doctor-python/compare/v0.23.1...v0.23.2) (2026-11-21)
 
 
