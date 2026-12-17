@@ -469,6 +469,8 @@ jobs:
         run: |
           npm install --global azure-functions-core-tools@4 --unsafe-perm true
           npm install --global azurite
+          echo "Core Tools: $(func --version)"
+          echo "Azurite: $(azurite --version)"
 
       - name: Install the smoke app in its local environment
         working-directory: tests/host_smoke
@@ -484,6 +486,25 @@ jobs:
         working-directory: tests/host_smoke
         run: |
           azurite --silent > /tmp/azurite.log 2>&1 &
+          azurite_pid=$!
+          azurite_ready=false
+          for attempt in $(seq 1 30); do
+            if ! kill -0 "${azurite_pid}" 2>/dev/null; then
+              echo "::error::Azurite exited before it was ready"
+              cat /tmp/azurite.log
+              exit 1
+            fi
+            if bash -c 'for port in 10000 10001 10002; do : < "/dev/tcp/127.0.0.1/${port}" || exit 1; done' 2>/dev/null; then
+              azurite_ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [ "${azurite_ready}" != true ]; then
+            echo "::error::Azurite did not open its blob, queue and table ports within 30s"
+            cat /tmp/azurite.log
+            exit 1
+          fi
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
           PATH="$PWD/.venv/bin:$PATH" func start --python --port 7071 > /tmp/functions-host.log 2>&1 &
 
