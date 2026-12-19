@@ -297,6 +297,7 @@ Use Makefile entry points only. Do not bypass the Makefile in CI or contributor 
 - Bug fixes require regression tests.
 - Representative and complex examples must remain smoke-tested.
 - `make check-all` is the minimum merge gate.
+- Each new test must cover a distinct public contract, regression or failure mode. Reuse existing fixtures and parameterization, and do not add a test that duplicates an existing one in another module. Explain material test-suite growth (count, runtime) in the PR.
 
 ## Commit Rules
 

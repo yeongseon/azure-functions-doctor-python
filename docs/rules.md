@@ -348,9 +348,12 @@ Found unwanted files: ['tests/', '.venv']
 ## 23) `check_decorator_order`
 
 - **What it checks:** `@validate_http` is not stacked outside `@with_context`. The correct order (top to bottom) is `@app.route` → `@with_context` → `@validate_http`.
+- **Also flags:** `@validate_http` or `@with_context` stacked above a binding decorator (`@app.route`, `@bp.route`, ...). It then wraps the SDK `FunctionBuilder` instead of your handler, so it is inactive (no validation, no logging context).
+- **Not flagged:** `@openapi` / `@openapi_metadata` are metadata-only and valid both above and below the route when the completed app is scanned (for example via `register_openapi_routes(app)`). Only `@validate_http` and `@with_context` are treated as order-sensitive runtime wrappers. Statically visible import aliases (`from azure_functions_validation import validate_http as vh`) are resolved, and so is a Blueprint or app that one project module assigns from `func.Blueprint()` / `func.FunctionApp()` and another module imports from it (absolute or relative `from shared import bp`, package `__init__.py` re-exports, `as` aliases). A same-named object imported from a module that does not make it an app is not treated as one, including a bare `app` imported from `flask` or any other module that is not a project module exporting an app/Blueprint (a bare `app` with no visible binding in the file is still assumed to be the app); nothing in your project is executed.
 - **Why it matters:** Incorrect decorator order changes request handling behavior.
-- **How to fix:** Reorder decorators so `@with_context` wraps `@validate_http`.
-- **Severity:** Warning only (`required: false`).
+- **How to fix:** Reorder decorators so `@with_context` wraps `@validate_http`, and keep `@validate_http` below the binding decorator.
+- **Severity:** Warning only (`required: false`). Reported in the `deploy` and `full` profiles, and only when the project declares or imports `azure-functions-validation`; otherwise the rule skips.
+- **Offline fixtures:** `decorator_order_openapi_layouts` (both valid `@openapi` layouts, native and Blueprint), `decorator_order_aliased`, `decorator_order_blueprint_inverted`, `decorator_order_context_above_route` under `tests/fixtures/v2/`.
 
 ## 24) `check_endpoint_metadata`
 
