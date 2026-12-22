@@ -1,3 +1,7 @@
+---
+description: Run Azure Functions Doctor profiles, interpret required failures and optional warnings, and export diagnostics for local use and CI.
+---
+
 # CLI Usage
 
 `azure-functions-doctor doctor` validates Azure Functions Python v2 projects and reports required failures versus optional warnings.

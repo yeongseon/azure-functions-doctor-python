@@ -28,6 +28,38 @@ def test_decorator_order_inverted_warns() -> None:
     assert item_map["Decorator order"] == "warn"
 
 
+def test_openapi_above_and_below_route_are_both_valid() -> None:
+    item_map = _item_status_by_label(FIXTURES_DIR / "decorator_order_openapi_layouts")
+    assert item_map["Decorator order"] == "pass"
+    assert item_map["Endpoint metadata coverage"] == "pass"
+
+
+def test_aliased_toolkit_decorators_are_recognized() -> None:
+    item_map = _item_status_by_label(FIXTURES_DIR / "decorator_order_aliased")
+    assert item_map["Decorator order"] == "pass"
+    assert item_map["Endpoint metadata coverage"] == "pass"
+
+
+def test_blueprint_validate_http_above_route_warns_with_accurate_detail() -> None:
+    doctor_cls = import_module("azure_functions_doctor.doctor").Doctor
+    results = doctor_cls(str(FIXTURES_DIR / "decorator_order_blueprint_inverted")).run_all_checks()
+    item = next(i for s in results for i in s["items"] if i["label"] == "Decorator order")
+    assert item["status"] == "warn"
+    assert "above the binding decorator" in item["value"]
+    assert "is outside @with_context" not in item["value"]
+
+
+def test_with_context_above_route_warns_as_inactive_wrapper() -> None:
+    # @with_context above @app.route wraps the SDK FunctionBuilder, so the host
+    # never calls it; the documented order keeps it directly below the route.
+    doctor_cls = import_module("azure_functions_doctor.doctor").Doctor
+    results = doctor_cls(str(FIXTURES_DIR / "decorator_order_context_above_route")).run_all_checks()
+    item = next(i for s in results for i in s["items"] if i["label"] == "Decorator order")
+    assert item["status"] == "warn"
+    assert "@with_context is above the binding decorator" in item["value"]
+    assert "@validate_http is above" not in item["value"]
+
+
 # ---------------------------------------------------------------------------
 # Endpoint metadata coverage (fixture-driven)
 # ---------------------------------------------------------------------------
@@ -127,9 +159,9 @@ def test_collect_inverted_decorator_order_async_function(tmp_path: Path) -> None
         "@app.route(route='x')\n@validate_http\n@with_context\nasync def f():\n    return None\n",
         encoding="utf-8",
     )
-    assert [lbl for lbl, _ln in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)] == [
-        "function_app.py:f"
-    ]
+    assert [
+        lbl for lbl, _ln, _why in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)
+    ] == ["function_app.py:f"]
 
 
 def test_collect_inverted_decorator_order_skips_syntax_error(tmp_path: Path) -> None:
@@ -146,7 +178,7 @@ def test_collect_inverted_decorator_order_honors_custom_order(tmp_path: Path) ->
     )
     assert helpers._collect_inverted_decorator_order(tmp_path, ["a", "b"]) == []
     assert [
-        lbl for lbl, _ln in helpers._collect_inverted_decorator_order(tmp_path, ["b", "a"])
+        lbl for lbl, _ln, _why in helpers._collect_inverted_decorator_order(tmp_path, ["b", "a"])
     ] == ["function_app.py:f"]
 
 
@@ -241,9 +273,9 @@ def test_collect_inverted_flags_validate_http_above_binding(tmp_path: Path) -> N
         "    return req\n",
         encoding="utf-8",
     )
-    assert [lbl for lbl, _ln in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)] == [
-        "function_app.py:handler"
-    ]
+    assert [
+        lbl for lbl, _ln, _why in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)
+    ] == ["function_app.py:handler"]
 
 
 def test_collect_inverted_ignores_validate_http_below_binding(tmp_path: Path) -> None:
@@ -277,6 +309,97 @@ def test_collect_routes_flags_inactive_validate_http_above_route(tmp_path: Path)
     assert helpers._collect_routes_missing_validate_http(tmp_path) == ["function_app.py:handler"]
 
 
+def _write_cross_module_blueprint(tmp_path: Path, handler_source: str) -> None:
+    (tmp_path / "shared.py").write_text(
+        "import azure.functions as func\nbp = func.Blueprint()\n", encoding="utf-8"
+    )
+    (tmp_path / "handlers.py").write_text(
+        "from shared import bp as blueprint\n\n" + handler_source, encoding="utf-8"
+    )
+
+
+def test_collect_inverted_flags_blueprint_imported_from_another_module(tmp_path: Path) -> None:
+    # The Blueprint is created in shared.py and only imported here, so the route
+    # receiver must be resolved across project files.
+    helpers = import_module("azure_functions_doctor.handlers._helpers")
+    _write_cross_module_blueprint(
+        tmp_path,
+        "@validate_http\n@blueprint.route(route='x')\ndef bad(req):\n    return req\n\n"
+        "@blueprint.route(route='y')\n@validate_http\ndef good(req):\n    return req\n",
+    )
+    assert [
+        lbl for lbl, _ln, _why in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)
+    ] == ["handlers.py:bad"]
+
+
+def test_cross_module_blueprint_resolves_relative_package_and_reexport(tmp_path: Path) -> None:
+    helpers = import_module("azure_functions_doctor.handlers._helpers")
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    (pkg / "shared.py").write_text(
+        "import azure.functions as func\nbp = func.Blueprint()\n", encoding="utf-8"
+    )
+    # __init__ re-exports; a sibling imports it with an ``as`` alias.
+    (pkg / "__init__.py").write_text("from .shared import bp\n", encoding="utf-8")
+    (pkg / "routes.py").write_text(
+        "from . import shared\nfrom pkg import bp as b\n\n"
+        "@validate_http\n@b.route(route='x')\ndef bad(req):\n    return req\n",
+        encoding="utf-8",
+    )
+    assert [
+        lbl for lbl, _ln, _why in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)
+    ] == ["pkg/routes.py:bad"]
+
+
+def test_unrelated_module_exporting_same_name_is_not_an_app(tmp_path: Path) -> None:
+    # ``bp``/``app`` imported from a module that does not make them an app, while
+    # another module does: the import must not be treated as a Blueprint.
+    helpers = import_module("azure_functions_doctor.handlers._helpers")
+    (tmp_path / "real.py").write_text(
+        "import azure.functions as func\nbp = func.Blueprint()\nfa = func.FunctionApp()\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "other.py").write_text("bp = object()\nfa = object()\n", encoding="utf-8")
+    (tmp_path / "handlers.py").write_text(
+        "from other import bp, fa\n\n"
+        "@validate_http\n@bp.route(route='x')\ndef a(req):\n    return req\n\n"
+        "@validate_http\n@fa.route(route='y')\ndef b(req):\n    return req\n",
+        encoding="utf-8",
+    )
+    assert helpers._collect_inverted_decorator_order(tmp_path, _ORDER) == []
+    assert helpers._collect_routes_missing_validate_http(tmp_path) == []
+
+
+def test_duplicate_name_across_modules_resolves_by_import_source(tmp_path: Path) -> None:
+    helpers = import_module("azure_functions_doctor.handlers._helpers")
+    (tmp_path / "good.py").write_text(
+        "import azure.functions as func\nbp = func.Blueprint()\n", encoding="utf-8"
+    )
+    (tmp_path / "bad.py").write_text("bp = {}\n", encoding="utf-8")
+    (tmp_path / "uses_good.py").write_text(
+        "from good import bp\n\n"
+        "@validate_http\n@bp.route(route='x')\ndef flagged(req):\n    return req\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "uses_bad.py").write_text(
+        "from bad import bp\n\n"
+        "@validate_http\n@bp.route(route='y')\ndef ignored(req):\n    return req\n",
+        encoding="utf-8",
+    )
+    assert [
+        lbl for lbl, _ln, _why in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)
+    ] == ["uses_good.py:flagged"]
+
+
+def test_collect_routes_resolves_blueprint_imported_from_another_module(tmp_path: Path) -> None:
+    helpers = import_module("azure_functions_doctor.handlers._helpers")
+    _write_cross_module_blueprint(
+        tmp_path,
+        "@blueprint.route(route='x')\ndef bare(req):\n    return req\n",
+    )
+    assert helpers._collect_routes_missing_validate_http(tmp_path) == ["handlers.py:bare"]
+
+
 def test_collect_routes_passes_active_validate_http_below_route(tmp_path: Path) -> None:
     helpers = import_module("azure_functions_doctor.handlers._helpers")
     (tmp_path / "function_app.py").write_text(
@@ -289,3 +412,61 @@ def test_collect_routes_passes_active_validate_http_below_route(tmp_path: Path) 
         encoding="utf-8",
     )
     assert helpers._collect_routes_missing_validate_http(tmp_path) == []
+
+
+def test_bare_app_import_from_non_app_module_is_not_an_app(tmp_path: Path) -> None:
+    helpers = import_module("azure_functions_doctor.handlers._helpers")
+    for index, module in enumerate(("flask", "unrelated")):
+        project = tmp_path / f"p{index}"
+        project.mkdir()
+        (project / "handlers.py").write_text(
+            f"from {module} import app\n\n"
+            "@validate_http\n@app.route(route='x')\ndef bad(req):\n    return req\n\n"
+            "@app.route(route='y')\ndef bare(req):\n    return req\n",
+            encoding="utf-8",
+        )
+        assert helpers._collect_inverted_decorator_order(project, _ORDER) == []
+        assert helpers._collect_routes_missing_validate_http(project) == []
+
+
+def test_bare_app_import_from_project_app_module_is_an_app(tmp_path: Path) -> None:
+    helpers = import_module("azure_functions_doctor.handlers._helpers")
+    (tmp_path / "shared.py").write_text(
+        "import azure.functions as func\napp = func.FunctionApp()\n", encoding="utf-8"
+    )
+    (tmp_path / "handlers.py").write_text(
+        "from shared import app\n\n"
+        "@validate_http\n@app.route(route='x')\ndef bad(req):\n    return req\n",
+        encoding="utf-8",
+    )
+    assert [
+        lbl for lbl, _ln, _why in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)
+    ] == ["handlers.py:bad"]
+
+
+def test_bare_app_without_visible_binding_keeps_legacy_fallback(tmp_path: Path) -> None:
+    helpers = import_module("azure_functions_doctor.handlers._helpers")
+    (tmp_path / "handlers.py").write_text(
+        "@validate_http\n@app.route(route='x')\ndef bad(req):\n    return req\n",
+        encoding="utf-8",
+    )
+    assert [
+        lbl for lbl, _ln, _why in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)
+    ] == ["handlers.py:bad"]
+
+
+def test_long_reexport_chain_does_not_raise_recursion_error(tmp_path: Path) -> None:
+    helpers = import_module("azure_functions_doctor.handlers._helpers")
+    (tmp_path / "m0.py").write_text(
+        "import azure.functions as func\nbp = func.Blueprint()\n", encoding="utf-8"
+    )
+    for i in range(1, 1100):
+        (tmp_path / f"m{i}.py").write_text(f"from m{i - 1} import bp\n", encoding="utf-8")
+    (tmp_path / "handlers.py").write_text(
+        "from m1099 import bp\n\n"
+        "@validate_http\n@bp.route(route='x')\ndef bad(req):\n    return req\n",
+        encoding="utf-8",
+    )
+    assert [
+        lbl for lbl, _ln, _why in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)
+    ] == ["handlers.py:bad"]

@@ -49,39 +49,36 @@ Azure Functions Python プロジェクトのセットアップには、複数の
 PyPI からインストール：
 
 ```bash
-pip install azure-functions-doctor
-```
-
-ソースからインストール：
-
-```bash
-git clone https://github.com/yeongseon/azure-functions-doctor-python.git
-cd azure-functions-doctor-python
-python3 -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
-pip install -e .
+python -m pip install azure-functions-doctor==0.23.1
 ```
+
+POSIX シェル用です。ソースからの開発環境は[コントリビューションガイド](CONTRIBUTING.md)を参照してください。
 
 ## Quick Start
 
 まず[失敗 → 修正 → 再検査ガイド](docs/getting-started.md)を参照してください。
-PyPI 0.23.1 で実行した例で、必須チェックの失敗は終了コード 1、修正後は 0 です。
+2026 年 12 月 10 日、Python 3.11.15 の新しい仮想環境で、PyPI の最新公開版
+0.23.1 を使って再検証しました。
 Doctor はプロジェクト設定を検査します。Host の実行や任意のランタイム障害の自動診断はしません。
 Doctor 自体は Python `>=3.11,<3.15`、分析対象は 3.10–3.14 です。
 Azure の対応範囲とは異なり、Linux Consumption は 3.12 までです。
 [最新の互換性ガイド](docs/supported_versions.md)を確認してください。
 
-現在のプロジェクトで doctor を実行：
+既存の Python v2 プロジェクトのルートで最初の検査を実行：
 
 ```bash
-azure-functions-doctor doctor
+azure-functions-doctor doctor --path . --profile minimal --target-python 3.12 --verbose
 ```
 
-特定のプロジェクトパスを指定して実行：
-
-```bash
-azure-functions-doctor doctor --path ./examples/v2/http-trigger
-```
+ガイドの結果を再現するには、ガイドで作成した `doctor-first-run` ディレクトリに移動してから
+上のコマンドを実行してください。この `host.json` がないプロジェクトでは `2 fails, 0 warnings, 4 passed`、
+`Exit code: 1` と表示されます。`host.json` に `{"version": "2.0"}` を保存し、
+同じコマンドを再実行すると `0 fails, 0 warnings, 6 passed`、`Exit code: 0` になります。
+出力は英語で、件数はプロジェクトとプロファイルによって異なります。
+終了コード 0 は選択した必須チェックの通過であり、Azure での実行成功を保証しません。
+稼働中のアプリの障害は[ランタイムログとテレメトリ](docs/getting-started.md#static-diagnostics-or-azure-runtime-diagnostics)で調査してください。
 
 必須項目のみをチェックするプロファイルを使用：
 
@@ -186,6 +183,7 @@ GA で、Linux Consumption がサポートする最後のバージョンは Pyth
 - [docs/rules.md](docs/rules.md)
 - [docs/diagnostics.md](docs/diagnostics.md)
 - [docs/development.md](docs/development.md)
+- [ルール一覧](docs/rule_inventory.md) · [高度な CLI オプション](docs/usage.md) · [貢献の手順](CONTRIBUTING.md)
 
 ## Ecosystem
 

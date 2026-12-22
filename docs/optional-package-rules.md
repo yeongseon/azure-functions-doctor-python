@@ -13,7 +13,11 @@ static; Doctor never imports application modules to discover these features.
 | `check_langgraph_anonymous_auth` | A `langgraph` or `langgraph.*` import | Reviews anonymous routes in graph-enabled projects | Anonymous access can be intentional or protected upstream. Import evidence is not a full reachability analysis. |
 | `check_otel_trace_context_activation` | Logging distribution in requirements or `azure_functions_logging` import, plus an explicit activation call | Detects requested activation without a declared OTel package or logging `[otel]` extra | Activation call names remain heuristic; dynamically installed dependencies cannot be proven from the manifest. No logging evidence means skip, not a warning. |
 
-Absent package evidence causes the relevant built-in rule to skip. The
+Absent package evidence causes the relevant built-in rule to skip (verified on
+0.23.2: `check_decorator_order`, `check_openapi_version_mixing`,
+`check_endpoint_metadata` and `check_scan_before_spec` all report `skip` for a
+project that declares only `azure-functions`). PyPI 0.23.1 predates the package
+gates for decorator order and OpenAPI version mixing, which report `pass` there. The
 decorator-order and OTel handler types remain usable by custom rules with their
 own conditions; the shipped rule IDs receive the package gates. Manifest-based
 checks intentionally do not execute installed packages or attempt whole-program

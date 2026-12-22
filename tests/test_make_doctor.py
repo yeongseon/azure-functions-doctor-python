@@ -2,8 +2,8 @@
 
 ``make doctor`` checks the repository's own prerequisites. It is not the product CLI
 (``azure-functions-doctor doctor``). Each test runs ``make`` on a scratch copy of the Makefile
-with ``PATH`` limited to a stub directory, plus a stub ``pip`` in the scratch virtual
-environment, so nothing is installed and no network is used.
+with ``PATH`` limited to a stub directory that holds a recording ``uv``, so nothing is installed
+and no network is used.
 """
 
 from __future__ import annotations
@@ -29,10 +29,20 @@ def _stub(path: Path, body: str = "") -> None:
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
 
 
-def _pip_log(sandbox: Path) -> Path:
-    """Put a stub ``pip`` in the scratch venv; it appends its arguments to the returned file."""
-    log = sandbox / "pip.log"
-    _stub(sandbox / "venv/bin/pip", f'echo "$*" >> {shlex.quote(str(log))}\n')
+def _uv_log(sandbox: Path, *, venv: bool = True) -> Path:
+    """Put a recording ``uv`` on ``PATH``; ``uv venv DIR`` creates ``DIR/bin`` like the real one.
+
+    The returned file collects one line of arguments per call. With ``venv`` the scratch virtual
+    environment already exists, as after a previous bootstrap.
+    """
+    log = sandbox / "uv.log"
+    body = (
+        f'echo "$*" >> {shlex.quote(str(log))}\n'
+        'case "$1" in venv) for last; do :; done; /bin/mkdir -p "$last/bin" ;; esac\n'
+    )
+    _stub(sandbox / "bin/uv", body)
+    if venv:
+        (sandbox / "venv/bin").mkdir(parents=True)
     return log
 
 
@@ -60,18 +70,54 @@ def _make(sandbox: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 def test_bootstrap_leaves_an_installed_hatch_alone(sandbox: Path) -> None:
-    log = _pip_log(sandbox)
+    # No uv on PATH: nothing to create or install, so none is needed.
     _stub(sandbox / "venv/bin/hatch")
     result = _make(sandbox, "bootstrap")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert not log.exists()
+
+
+def _installs_only_hatch(sandbox: Path, log: Path) -> bool:
+    """Whether ``log`` holds exactly one plain ``uv pip install`` of Hatch into the scratch venv."""
+    (call,) = log.read_text().splitlines()
+    words = call.split()
+    return (
+        words[:2] == ["pip", "install"]
+        and words[-1] == "hatch"
+        and f"{sandbox / 'venv'}/bin/python" in words
+        and not {"--upgrade", "-U", "--reinstall"} & set(words)
+    )
 
 
 def test_bootstrap_installs_only_hatch_when_it_is_missing(sandbox: Path) -> None:
-    log = _pip_log(sandbox)
+    log = _uv_log(sandbox)
     result = _make(sandbox, "bootstrap")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert log.read_text() == "install hatch\n"
+    assert _installs_only_hatch(sandbox, log)
+
+
+def test_bootstrap_builds_the_venv_from_the_selected_interpreter_without_downloads(
+    sandbox: Path,
+) -> None:
+    log = _uv_log(sandbox, venv=False)
+    result = _make(sandbox, "bootstrap", "PYTHON=sentinel")
+    assert result.returncode == 0, result.stdout + result.stderr
+    venv_call, install_call = log.read_text().splitlines()
+    words = venv_call.split()
+    assert words[:2] == ["venv", "--no-python-downloads"]
+    assert words[words.index("--python") + 1] == "sentinel"
+    assert words[-1] == str(sandbox / "venv")
+    assert install_call.startswith("pip install")
+
+
+@pytest.mark.parametrize("state", ["no environment", "environment without Hatch"])
+def test_bootstrap_without_uv_fails_before_changing_anything(sandbox: Path, state: str) -> None:
+    if state != "no environment":
+        (sandbox / "venv/bin").mkdir(parents=True)
+    before = sorted(sandbox.rglob("*"))
+    result = _make(sandbox, "bootstrap")
+    assert result.returncode != 0
+    assert "uv is required" in result.stderr
+    assert sorted(sandbox.rglob("*")) == before
 
 
 def test_routine_targets_do_not_upgrade_pip(sandbox: Path) -> None:
@@ -123,7 +169,7 @@ def test_doctor_treats_a_non_executable_hatch_as_missing(sandbox: Path) -> None:
 
 def test_a_directory_at_the_hatch_path_is_not_an_installed_hatch(sandbox: Path) -> None:
     """``-x`` is also true for a searchable directory, so only a regular file counts as Hatch."""
-    log = _pip_log(sandbox)
+    log = _uv_log(sandbox)
     _install_tools(sandbox, {"hatch"})
     hatch = sandbox / "venv/bin/hatch"
     hatch.mkdir()
@@ -132,11 +178,11 @@ def test_a_directory_at_the_hatch_path_is_not_an_installed_hatch(sandbox: Path) 
     assert f"MISSING  {hatch} (required)" in doctor.stdout
     bootstrap = _make(sandbox, "bootstrap")
     assert bootstrap.returncode == 0, bootstrap.stdout + bootstrap.stderr
-    assert log.read_text() == "install hatch\n"
+    assert _installs_only_hatch(sandbox, log)
 
 
 def test_doctor_neither_installs_nor_writes(sandbox: Path) -> None:
-    log = _pip_log(sandbox)  # a stub pip and no Hatch: bootstrap would install here
+    log = _uv_log(sandbox)  # a recording uv and no Hatch: bootstrap would install here
     before = sorted(sandbox.rglob("*"))
     result = _make(sandbox, "doctor")
     assert result.returncode != 0
