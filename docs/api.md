@@ -1,3 +1,7 @@
+---
+description: Use the programmatic Azure Functions Doctor API to run the same structured diagnostics engine as the CLI in scripts and CI pipelines.
+---
+
 # API Reference
 
 The public entry point for programmatic usage is

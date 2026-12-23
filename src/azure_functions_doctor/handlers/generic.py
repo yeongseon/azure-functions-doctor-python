@@ -22,6 +22,7 @@ from azure_functions_doctor.handlers._helpers import (
     _create_result,
     _handle_specific_exceptions,
     _iter_project_py_contents,
+    _project_app_aliases,
     _read_project_python_file,
     _resolve_host_json_path,
     _resolve_host_json_pointer,
@@ -420,8 +421,9 @@ class GenericHandlers:
             ast_identifier = "|".join(p.strip().lstrip("@").rstrip(".") for p in raw_parts)
             if not ast_identifier:
                 return _create_result("fail", "Invalid 'keyword' for AST mode")
-            for _py_file, content in _iter_project_py_contents(path):
-                if _source_contains_ast(content, ast_identifier):
+            project_aliases = _project_app_aliases(path, accept_unresolved_app=True)
+            for py_file, content in _iter_project_py_contents(path):
+                if _source_contains_ast(content, ast_identifier, project_aliases[py_file]):
                     found = True
                     break
         else:

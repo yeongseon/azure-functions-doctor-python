@@ -77,8 +77,15 @@ class TestEvaluateFunctionsRuntimeLifecycle:
         assert result["gate"] is True
         assert "not compatible with Python" in result["detail"]
         # Lifecycle note added, rendered at the catalog's day precision.
-        assert "September 14, 2026" in result["detail"]
+        assert "Runtime v1 support ends September 14, 2026." in result["detail"]
         assert result["source_url"]
+
+    def test_v1_lifecycle_note_uses_past_tense_after_end_date(self) -> None:
+        on_end_date = _evaluate_functions_runtime_lifecycle("~1", None, today=date(2026, 9, 14))
+        assert "Runtime v1 support ends September 14, 2026." in on_end_date["detail"]
+        after = _evaluate_functions_runtime_lifecycle("~1", None, today=date(2026, 9, 15))
+        assert "Runtime v1 support ended September 14, 2026." in after["detail"]
+        assert after["status"] == "fail"
 
     def test_v2_out_of_support(self) -> None:
         result = _evaluate_functions_runtime_lifecycle("~2", None, today=TODAY)

@@ -1,3 +1,7 @@
+---
+description: Install Azure Functions Doctor from PyPI or source to run deterministic static diagnostics against Azure Functions Python v2 projects.
+---
+
 # Installation
 
 This page covers supported environments and installation methods for `azure-functions-doctor`.

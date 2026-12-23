@@ -16,6 +16,7 @@ from azure_functions_doctor.handlers import (
     RuleContext,
     _discover_functionapp_aliases,
     _iter_project_py_contents,
+    _project_app_aliases,
     _resolve_import_aliases,
     _source_contains_ast,
     _source_contains_langgraph_functionapp_export,
@@ -289,8 +290,9 @@ class Doctor:
         ``FunctionApp`` / ``Blueprint`` aliases) and the project file iterator
         that respects excluded directories.
         """
-        for _py_file, content in _iter_project_py_contents(self.project_path):
-            if _source_contains_ast(content, "app"):
+        project_aliases = _project_app_aliases(self.project_path, accept_unresolved_app=True)
+        for py_file, content in _iter_project_py_contents(self.project_path):
+            if _source_contains_ast(content, "app", project_aliases[py_file]):
                 return True
         return False
 

@@ -58,13 +58,18 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
-          cache: pip
-          cache-dependency-path: pyproject.toml
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.9"
+          require-checksums: true
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+          cache-suffix: py3.11
 
       - name: Install package with dev extras
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+        run: uv pip install --system --python "$(command -v python)" -e ".[dev]"
 
       - name: Lint workflows (pin hygiene + release-gate canonical SHAs)
         run: |
@@ -110,8 +115,15 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
-          cache: pip
-          cache-dependency-path: pyproject.toml
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.9"
+          require-checksums: true
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+          cache-suffix: py${{ matrix.python-version }}
 
       - name: Assert the runtime interpreter matches the matrix cell
         # Tests must run on the interpreter this cell claims to exercise.
@@ -131,9 +143,7 @@ jobs:
           PY
 
       - name: Install package with dev extras (on the matrix interpreter)
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+        run: uv pip install --system --python "$(command -v python)" -e ".[dev]"
 
       - name: Run tests on the matrix interpreter
         # Raw pytest on the interpreter provisioned above (NOT through the
@@ -278,21 +288,38 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.9"
+          require-checksums: true
+
       - name: Install minimum declared dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install build==1.2.2.post1 pytest pytest-cov
-          pip install "jsonschema" "packaging" "rich" "typer==0.13.0" "requests"
-          pip install -e ".[dev]" --no-deps
+          uv pip compile pyproject.toml --resolution lowest-direct --python-version 3.11 -o minimum-requirements.txt
+          uv pip install --system --python "$(command -v python)" -c minimum-requirements.txt -r pyproject.toml build==1.2.2.post1 pytest pytest-cov requests
+          uv pip install --system --python "$(command -v python)" -e . --no-deps
 
       - name: Assert the declared runtime dependency floors are resolved
         run: |
           python - <<'PY'
-          from importlib.metadata import version
+          from importlib.metadata import requires, version
 
-          resolved = version("typer")
-          print(f"resolved typer={resolved}")
-          assert resolved == "0.13.0"
+          from packaging.requirements import Requirement
+          from packaging.version import Version
+
+          checked = 0
+          for raw in requires("azure-functions-doctor"):
+              req = Requirement(raw)
+              if req.marker is not None:
+                  continue
+              floors = [s.version for s in req.specifier if s.operator == ">="]
+              assert len(floors) == 1, f"{req.name} must declare exactly one >= floor, got {req}"
+              resolved = version(req.name)
+              print(f"resolved {req.name}={resolved} (floor {floors[0]})")
+              assert Version(resolved) == Version(floors[0])
+              checked += 1
+          assert checked, "no runtime dependency floors found"
           PY
 
       - name: Check the minimum dependency environment
@@ -442,6 +469,8 @@ jobs:
         run: |
           npm install --global azure-functions-core-tools@4 --unsafe-perm true
           npm install --global azurite
+          echo "Core Tools: $(func --version)"
+          echo "Azurite: $(azurite --version)"
 
       - name: Install the smoke app in its local environment
         working-directory: tests/host_smoke
@@ -457,6 +486,25 @@ jobs:
         working-directory: tests/host_smoke
         run: |
           azurite --silent > /tmp/azurite.log 2>&1 &
+          azurite_pid=$!
+          azurite_ready=false
+          for attempt in $(seq 1 30); do
+            if ! kill -0 "${azurite_pid}" 2>/dev/null; then
+              echo "::error::Azurite exited before it was ready"
+              cat /tmp/azurite.log
+              exit 1
+            fi
+            if bash -c 'for port in 10000 10001 10002; do : < "/dev/tcp/127.0.0.1/${port}" || exit 1; done' 2>/dev/null; then
+              azurite_ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [ "${azurite_ready}" != true ]; then
+            echo "::error::Azurite did not open its blob, queue and table ports within 30s"
+            cat /tmp/azurite.log
+            exit 1
+          fi
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
           PATH="$PWD/.venv/bin:$PATH" func start --python --port 7071 > /tmp/functions-host.log 2>&1 &
 
