@@ -48,7 +48,7 @@ Copilot or another tool. No specific AI review stage is required.
   practical, but local execution is a recommendation rather than a separate
   merge requirement. GitHub CI does not imply a particular runner type.
 - Review behavior, tests, compatibility, security and maintainability.
-  Oracle, Copilot and other AI review outputs are optional advisory context.
+  Oracle and other AI review outputs are optional advisory context.
 - Resolve or disposition blocking findings, respect existing coverage,
   Azure integration and release protection, and have the responsible
   maintainer make the final merge decision. Security/CI permission and
@@ -74,11 +74,12 @@ Copilot or another tool. No specific AI review stage is required.
 
 ## Local development quickstart
 
-Local development requires Python 3.11 and GNU Make because Hatch creates its
-default development environment with Python 3.11. The published package
-supports Python 3.11, 3.12, 3.13, and 3.14. No Azure subscription, Azure
-Functions Core Tools, Azurite, or Docker is required for the standard local
-verification commands.
+Local development requires Python 3.11, GNU Make and
+[uv](https://docs.astral.sh/uv/getting-started/installation/) because Hatch
+creates its default development environment with Python 3.11. The published
+package supports Python 3.11, 3.12, 3.13, and 3.14. No Azure subscription,
+Azure Functions Core Tools, Azurite, or Docker is required for the standard
+local verification commands.
 
 From a fresh clone, bootstrap the repository-managed virtual environment and
 install the Hatch environments:
@@ -97,8 +98,28 @@ make typecheck
 make build
 ```
 
-`make bootstrap` creates `.venv` and installs Hatch there; the remaining
-targets use that local Hatch installation automatically.
+`make bootstrap` uses uv to create `.venv` and install Hatch there; the
+remaining targets use that local Hatch installation automatically, and Hatch
+installs the development environment's dependencies with uv. uv does not
+download an interpreter for the bootstrap: it needs a Python on `PATH` (set
+`PYTHON=python3.11` to choose one). uv is needed only while `.venv` or Hatch
+is missing; an already bootstrapped checkout does not call it.
+
+The Makefile needs a POSIX `make` and shell, so these commands work on Linux,
+macOS and WSL 2 (recommended on Windows; clone inside the Linux filesystem).
+Native PowerShell has no `make`, so install uv, then create the environment and
+run the Hatch scripts that the `make` targets wrap (defined in `pyproject.toml`)
+yourself:
+
+```powershell
+uv venv --no-python-downloads --python 3.11 .venv
+uv pip install --python .venv\Scripts\python.exe hatch
+.venv\Scripts\hatch.exe env create
+.venv\Scripts\hatch.exe run lint
+```
+
+The native PowerShell sequence has not been run end to end; WSL 2 is the
+supported route on Windows.
 
 ## Project Commands
 

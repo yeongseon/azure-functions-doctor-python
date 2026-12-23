@@ -6,43 +6,43 @@
     "check_unpinned_requirements",
     "check_unused_files"
   ],
+  "examples/ai-and-agents/blob_rag_ingestion": [
+    "check_app_insights",
+    "check_binding_connection_resolution",
+    "check_local_settings"
+  ],
   "examples/ai-and-agents/durable_ai_pipeline": [
     "check_app_insights",
     "check_durabletask_config",
     "check_endpoint_metadata",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/ai-and-agents/embedding_vector_search": [
     "check_app_insights",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/ai-and-agents/langgraph_agent": [
     "check_app_insights",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/ai-and-agents/langgraph_rag_agent": [
     "check_app_insights",
     "check_endpoint_metadata",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/ai-and-agents/langgraph_tool_use": [
     "check_app_insights",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/ai-and-agents/mcp_server_example": [
     "check_app_insights",
@@ -56,13 +56,22 @@
     "check_unpinned_requirements",
     "check_unused_files"
   ],
+  "examples/ai-and-agents/personal_langgraph_agent": [
+    "check_app_insights",
+    "check_local_settings",
+    "check_programming_model_v2"
+  ],
   "examples/ai-and-agents/rag_knowledge_api": [
     "check_app_insights",
     "check_endpoint_metadata",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
+  ],
+  "examples/ai-and-agents/servicebus_langgraph_agent": [
+    "check_app_insights",
+    "check_local_settings",
+    "check_programming_model_v2"
   ],
   "examples/ai-and-agents/streaming_ai_response": [
     "check_app_insights",
@@ -76,8 +85,7 @@
     "check_endpoint_metadata",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/apis-and-ingress/auth_easyauth": [
     "check_app_insights",
@@ -100,15 +108,13 @@
     "check_extension_bundle_v4",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/apis-and-ingress/full_stack_crud_api": [
     "check_app_insights",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/apis-and-ingress/hello_http_minimal": [
     "check_app_insights",
@@ -133,8 +139,7 @@
   "examples/apis-and-ingress/openapi_inference_opt_out": [
     "check_app_insights",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/apis-and-ingress/openapi_supersedes": [
     "check_app_insights",
@@ -159,29 +164,25 @@
     "check_durabletask_config",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/async-apis-and-jobs/callback_completion": [
     "check_app_insights",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/async-apis-and-jobs/queue_backed_job": [
     "check_app_insights",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/blob-and-file-triggers/blob_csv_to_table": [
     "check_app_insights",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/blob-and-file-triggers/blob_eventgrid_trigger": [
     "check_app_insights",
@@ -193,8 +194,7 @@
     "check_funcignore",
     "check_local_settings",
     "check_native_dependency_risk",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/blob-and-file-triggers/blob_upload_processor": [
     "check_app_insights",
@@ -212,39 +212,34 @@
     "check_binding_connection_resolution",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/data-and-pipelines/db_input_output": [
     "check_app_insights",
     "check_endpoint_metadata",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/data-and-pipelines/etl_enrichment": [
     "check_app_insights",
     "check_binding_connection_resolution",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/data-and-pipelines/file_processing_pipeline": [
     "check_app_insights",
     "check_binding_connection_resolution",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/data-and-pipelines/sqlalchemy_rest_pagination": [
     "check_app_insights",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/guides/local_run_and_direct_invoke": [
     "check_app_insights",
@@ -256,22 +251,19 @@
     "check_binding_connection_resolution",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/messaging-and-pubsub/eventgrid_domain_events": [
     "check_app_insights",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/messaging-and-pubsub/eventgrid_router": [
     "check_app_insights",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/messaging-and-pubsub/queue_consumer": [
     "check_app_insights",
@@ -289,24 +281,21 @@
     "check_app_insights",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/messaging-and-pubsub/servicebus_sessions": [
     "check_app_insights",
     "check_binding_connection_resolution",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/messaging-and-pubsub/servicebus_topic_fanout": [
     "check_app_insights",
     "check_binding_connection_resolution",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/messaging-and-pubsub/servicebus_worker": [
     "check_app_insights",
@@ -319,8 +308,7 @@
     "check_durabletask_config",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/orchestration-and-workflows/durable_determinism_gotchas": [
     "check_app_insights",
@@ -363,8 +351,7 @@
     "check_durabletask_config",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/orchestration-and-workflows/durable_unit_testing": [
     "check_app_insights",
@@ -377,54 +364,47 @@
     "check_durabletask_config",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/orchestration-and-workflows/sub_orchestration": [
     "check_app_insights",
     "check_durabletask_config",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/realtime/websocket_proxy": [
     "check_app_insights",
     "check_endpoint_metadata",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/reliability/circuit_breaker": [
     "check_app_insights",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/reliability/outbox_pattern": [
     "check_app_insights",
     "check_binding_connection_resolution",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/reliability/poison_message_handling": [
     "check_app_insights",
     "check_binding_connection_resolution",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/reliability/rate_limiting": [
     "check_app_insights",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/reliability/retry_and_idempotency": [
     "check_app_insights",
@@ -441,8 +421,7 @@
     "check_app_insights",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/runtime-and-ops/concurrency_tuning": [
     "check_app_insights",
@@ -465,8 +444,7 @@
     "check_app_insights",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/runtime-and-ops/output_binding_vs_sdk": [
     "check_app_insights",
@@ -479,16 +457,14 @@
     "check_durabletask_config",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/scheduled-and-background/queue_scheduled_dispatch": [
     "check_app_insights",
     "check_binding_connection_resolution",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/scheduled-and-background/timer_cron_job": [
     "check_app_insights",
@@ -511,31 +487,27 @@
     "check_app_insights",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/security-and-tenancy/tenant_isolation": [
     "check_app_insights",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/streams-and-telemetry/eventhub_batch_window": [
     "check_app_insights",
     "check_binding_connection_resolution",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/streams-and-telemetry/eventhub_checkpoint_replay": [
     "check_app_insights",
     "check_binding_connection_resolution",
     "check_funcignore",
     "check_local_settings",
-    "check_unpinned_requirements",
-    "check_unused_files"
+    "check_unpinned_requirements"
   ],
   "examples/streams-and-telemetry/eventhub_consumer": [
     "check_app_insights",

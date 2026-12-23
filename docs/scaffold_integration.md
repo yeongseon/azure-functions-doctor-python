@@ -19,9 +19,9 @@ The two tools are complementary and target different problems.
 | Generate bindings | ✅ | ❌ |
 | Validate host configuration | ❌ | ✅ |
 | Register Azure resources | ✅ | ❌ |
-| Inspect runtime diagnostics | ❌ | ✅ |
+| Statically inspect declared project configuration | ❌ | ✅ |
 
-The intended handoff: scaffold creates the project skeleton, doctor confirms it is structurally sound before the first `func host start` or deployment.
+The intended handoff: scaffold creates the project skeleton, doctor statically checks the declared files before the first `func host start` or deployment. It does not start the host, so it cannot confirm the app actually runs.
 
 ---
 
@@ -54,11 +54,11 @@ func new --name HttpTrigger --template "HTTP trigger"
 azure-functions-doctor doctor --profile minimal
 ```
 
-A freshly scaffolded project should pass all six required checks:
+A project created by `func init --python --model V2` passed all six required checks (Core Tools and Doctor 0.23.1/0.23.2, checked December 2026):
 
 | Check | What it confirms |
 | --- | --- |
-| Python version | Target app runtime is 3.10 or newer |
+| Python version | Without `--target-python`, the Python running Doctor is 3.10 or newer; pass `--target-python` to check your app's runtime instead |
 | `requirements.txt` | Dependency file exists |
 | `azure-functions` package | SDK is declared |
 | `host.json` | Host config file exists |
@@ -125,7 +125,7 @@ jobs:
           path: doctor.json
 ```
 
-Exit code `1` fails the step automatically when any required check fails.
+Exit code `1` fails the step automatically when a gating (required) check fails.
 The artifact upload uses `if: always()` to preserve the report even on failure.
 
 ---
@@ -138,20 +138,26 @@ Use `--format json` to produce a machine-readable report for downstream processi
 azure-functions-doctor doctor --profile minimal --format json --output doctor.json
 ```
 
-The output structure:
+The output structure (abridged; one real item shown, see the
+[JSON Output Contract](json_output_contract.md) for all fields):
 
 ```json
 {
-  "status": "pass",
+  "schema_version": "2.0",
+  "metadata": {"tool_version": "0.23.1", "programming_model": "v2"},
   "results": [
     {
-      "section": "python_env",
-      "status": "pass",
+      "title": "Project Structure",
+      "category": "project_structure",
+      "status": "fail",
       "items": [
         {
-          "label": "Python version",
-          "status": "pass",
-          "message": "Python 3.12.0"
+          "rule_id": "check_host_json",
+          "label": "host.json",
+          "value": "/path/to/host.json not found",
+          "status": "fail",
+          "severity": "error",
+          "hint": "Add host.json to configure the Azure Functions host runtime."
         }
       ]
     }
@@ -180,7 +186,7 @@ failures = [
     if item["status"] == "fail"
 ]
 for f in failures:
-    print(f"FAIL: {f['label']} — {f.get('message', '')}")
+    print(f"FAIL: {f['rule_id']} — {f['value']}")
 ```
 
 ---
@@ -310,10 +316,10 @@ Doctor is intentionally narrow. Do not expect it to cover:
 | Structured logging setup | `azure-functions-logging` |
 | Input/output validation | `azure-functions-validation` |
 | Azure resource provisioning | Bicep, Terraform, Azure CLI |
-| Runtime diagnostics | Application Insights, Azure Monitor |
+| Runtime diagnostics and request behavior | Application Insights, Azure Monitor, your tests |
 | Dependency vulnerability scanning | `pip-audit`, Dependabot |
 
-Doctor's contract: verify that the project structure and declarations are correct before any of the above tools run.
+Doctor's contract: statically check that the project files and declarations look correct. A clean report does not prove the app starts, deploys, or serves requests.
 
 ---
 

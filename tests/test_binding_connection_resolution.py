@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from azure_functions_doctor.deploy_config import (
     ResolvedField,
     TargetConfig,
@@ -79,6 +81,16 @@ class TestCollectBindingConnections:
             "import azure.functions as func\n"
             "other = something()\n\n"
             "@other.blob_trigger(connection='StorageConnection')\n"
+            "def h(b):\n    pass\n"
+        )
+        (tmp_path / "function_app.py").write_text(src, encoding="utf-8")
+        assert _collect_binding_connections(tmp_path) == []
+
+    @pytest.mark.usefixtures("flasklike")
+    def test_ignores_decorators_on_imported_non_azure_name(self, tmp_path: Path) -> None:
+        src = (
+            "from flasklike import app\n\n"
+            "@app.blob_trigger(connection='StorageConnection')\n"
             "def h(b):\n    pass\n"
         )
         (tmp_path / "function_app.py").write_text(src, encoding="utf-8")

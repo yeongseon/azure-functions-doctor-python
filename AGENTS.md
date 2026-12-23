@@ -59,6 +59,12 @@ relevant root document in the same pull request or commit series.
 - If a CLI option or exit code changes, update docs and tests in the same change.
 - Preserve Python 3.11+ compatibility declared in `pyproject.toml`.
 
+### Test suite maintainability
+- Before adding a test, identify the distinct public behavior, user-visible regression, failure mode or required local verification it protects. Prefer extending an existing case or fixture over creating a parallel test module; retain independently meaningful diagnostic rule, environment and exit-code differences.
+- Use representative parameter sets rather than redundant Cartesian products. Avoid testing incidental implementation details or adding a second assertion of the same contract solely to increase coverage. Simplify repeated setup and maintainer-tool checks only when equivalent protection remains.
+- In ordinary PR review, explain material increases in test count or runtime using collected cases, existing pytest duration reports and the behavior protected. For test-only consolidation, show before/after evidence and identify retained coverage. No arbitrary test-count ceiling, separate audit framework or mandatory new CI job.
+- Preserve the existing coverage floor, compatibility, security, applicable integration and release gates. Do not remove tests solely because another repository has similar tests. Keep this repository independently buildable, testable and releasable; do not add a shared test repository, central CI or cross-repository testing dependency.
+
 ### Documentation & Translations
 - English (`README.md`) is the **canonical** source of truth for all documentation. Translated READMEs (`README.ko.md`, `README.ja.md`, `README.zh-CN.md`) are **best-effort**, community-maintained, and may lag the English source.
 - Translation sync is **not** required in the same PR as an English change, and a PR is **never** blocked by translation drift. Update translations opportunistically; when you do, keep them faithful to the current English source.
@@ -80,6 +86,9 @@ Apply the same outcome rules to human-authored and AI-assisted PRs. Review the a
 This section standardizes review **outcomes**, not branch protection, required reviewer counts, contributor reservations, release cadence or project-specific safety gates.
 
 ## Unified PR Review and Merge Policy
+
+Agents must not request or re-request GitHub Copilot code review on pull requests,
+including after new pushes. Do not wait for a Copilot review before merging.
 
 The same review and merge criteria apply to changes written by humans,
 OpenCode, Codex, Claude Code, ChatGPT, Copilot, or other coding tools.
@@ -297,6 +306,7 @@ Use Makefile entry points only. Do not bypass the Makefile in CI or contributor 
 - Bug fixes require regression tests.
 - Representative and complex examples must remain smoke-tested.
 - `make check-all` is the minimum merge gate.
+- Each new test must cover a distinct public contract, regression or failure mode. Reuse existing fixtures and parameterization, and do not add a test that duplicates an existing one in another module. Explain material test-suite growth (count, runtime) in the PR.
 
 ## Commit Rules
 
