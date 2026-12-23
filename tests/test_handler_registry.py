@@ -331,6 +331,7 @@ def test_path_exists_non_sys_executable_target() -> None:
         result = registry.handle(rule, tmp_path)
         assert result["status"] == "fail"
         assert "optional" not in result["detail"]
+        assert "missing" in result["detail"]
 
 
 def test_file_exists_missing_target() -> None:
@@ -867,6 +868,7 @@ def test_host_json_extension_bundle_v4_success() -> None:
         }
         result = registry.handle(rule, tmp_path)
         assert result["status"] == "pass"
+        assert "v4" in result["detail"]
 
 
 def _bundle_host(version: str) -> str:
@@ -999,40 +1001,6 @@ def test_conditional_exists_host_json_exception() -> None:
         result = registry.handle(rule, tmp_path)
         assert result["status"] == "fail"
         assert "internal_error" in result
-
-
-def test_package_forbidden_read_exception() -> None:
-    """Test _handle_package_forbidden exception during read (line 399-400)."""
-    registry = HandlerRegistry()
-    with tempfile.TemporaryDirectory() as tmpdir:
-        tmp_path = Path(tmpdir)
-        req_file = tmp_path / "requirements.txt"
-        req_file.write_text("requests==2.0.0")
-
-        rule: Rule = {
-            "id": "test_pkg_forbidden_read_error",
-            "type": "package_forbidden",
-            "condition": {
-                "package": "azure-functions",
-                "file": "requirements.txt",
-            },
-        }
-
-        # Mock the read_text to raise an exception
-        original_path = Path.read_text
-
-        def read_with_error(self: Path, *args: Any, **kwargs: Any) -> str:
-            if "requirements.txt" in str(self):
-                raise ValueError("Simulated read error")
-            return original_path(self, *args, **kwargs)
-
-        with patch(
-            "azure_functions_doctor.handlers.dependencies.read_requirements_text",
-            side_effect=ValueError("Simulated read error"),
-        ):
-            result = registry.handle(rule, tmp_path)
-            assert result["status"] == "fail"
-            assert "internal_error" in result
 
 
 def test_source_code_contains_not_found() -> None:

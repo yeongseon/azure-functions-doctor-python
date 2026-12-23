@@ -9,8 +9,9 @@ and release behavior stable across supported Python versions.
 ## Prerequisites
 
 - Python 3.11+
-- Hatch
-- Make
+- [uv](https://docs.astral.sh/uv/getting-started/installation/) (`make bootstrap` uses it to create `.venv` and install Hatch)
+- Hatch (installed into `.venv` by `make bootstrap`)
+- Make (POSIX `make` and shell: Linux, macOS or WSL 2; native PowerShell cannot run the Makefile, see [CONTRIBUTING](https://github.com/yeongseon/azure-functions-doctor-python/blob/main/CONTRIBUTING.md#local-development-quickstart) for the unverified PowerShell sequence)
 
 ## Setup
 

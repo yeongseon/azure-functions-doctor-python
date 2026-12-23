@@ -3,13 +3,8 @@
 > Part of the **Azure Functions Python DX Toolkit** — dogfood-tested by [azure-functions-cookbook-python](https://github.com/yeongseon/azure-functions-cookbook-python).
 
 [![PyPI](https://img.shields.io/pypi/v/azure-functions-doctor.svg)](https://pypi.org/project/azure-functions-doctor/)
-[![Downloads](https://static.pepy.tech/badge/azure-functions-doctor/month)](https://pepy.tech/project/azure-functions-doctor)
 [![Python Version](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue)](https://pypi.org/project/azure-functions-doctor/)
 [![CI](https://github.com/yeongseon/azure-functions-doctor-python/actions/workflows/ci-test.yml/badge.svg)](https://github.com/yeongseon/azure-functions-doctor-python/actions/workflows/ci-test.yml)
-[![Release](https://github.com/yeongseon/azure-functions-doctor-python/actions/workflows/publish-pypi.yml/badge.svg)](https://github.com/yeongseon/azure-functions-doctor-python/actions/workflows/publish-pypi.yml)
-[![Security Scans](https://github.com/yeongseon/azure-functions-doctor-python/actions/workflows/security.yml/badge.svg)](https://github.com/yeongseon/azure-functions-doctor-python/actions/workflows/security.yml)
-[![codecov](https://codecov.io/gh/yeongseon/azure-functions-doctor-python/branch/main/graph/badge.svg)](https://codecov.io/gh/yeongseon/azure-functions-doctor-python)
-[![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit)](https://pre-commit.com/)
 [![Docs](https://img.shields.io/badge/docs-yeongseon.dev-blue)](https://yeongseon.dev/azure-functions-python/doctor/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -23,11 +18,6 @@ arbitrary runtime failures. A clean report means the selected checks passed,
 not that deployment or application execution is guaranteed.
 
 > **Looking for the official `azure-functions-skills` doctor?** This is an independent, offline, deterministic Python package — see [how it compares](docs/comparison.md) and when to use each.
-
----
-
-Part of the **Azure Functions Python DX Toolkit**
-→ Bring FastAPI-like developer experience to Azure Functions
 
 ## Why this exists
 
@@ -115,14 +105,20 @@ pip install -e .
 Start with the [fail → fix → clean rerun walkthrough](docs/getting-started.md).
 It creates a deliberately incomplete project, without cloning this repository
 or provisioning Azure resources. The walkthrough was executed with **PyPI
-0.23.1** on Python 3.11.15; the latest GitHub release, v0.23.2, was not yet on
-PyPI when checked on December 7, 2026.
+0.23.1** on Python 3.11.15; an unpinned PyPI install still selected 0.23.1 on
+December 10, 2026. GitHub's v0.23.2 release was not yet on PyPI.
 
 ```bash
 python -m pip install azure-functions-doctor==0.23.1
 # In your existing Python v2 project:
 azure-functions-doctor doctor --path . --profile minimal --target-python 3.12 --verbose
 ```
+
+In the walkthrough, omitting `host.json` produces `2 fails, 0 warnings, 4 passed`
+and exit `1`. Adding `{"version": "2.0"}` produces `0 fails, 0 warnings, 6 passed`
+and exit `0`. These are selected static checks, not a successful Azure invocation.
+For failures in a running app, use the
+[static versus runtime diagnostics guide](docs/getting-started.md#static-diagnostics-or-azure-runtime-diagnostics).
 
 Exit codes make it a CI gate: `0` when required checks pass, `1` on any
 required failure; optional findings warn without gating (`--profile` selects
@@ -302,7 +298,7 @@ moving `v1` ref follows each GitHub release, while a full release tag provides
 an immutable pin for stricter supply-chain policies.
 
 - Recommended major ref: `yeongseon/azure-functions-doctor@v1`
-- Immutable release ref: `yeongseon/azure-functions-doctor@v0.23.2`
+- Immutable release ref: `yeongseon/azure-functions-doctor@v0.23.3`
 - Source and support: [azure-functions-doctor-python](https://github.com/yeongseon/azure-functions-doctor-python)
 
 ```yaml
@@ -478,7 +474,7 @@ This repository includes `llms.txt` and `llms-full.txt` for LLM-friendly documen
 
 When working with this codebase, LLM assistants should:
 
-1. **Use `llms.txt` for quick reference** — the canonical package version (0.23.2), Python requirements (>=3.11,<3.15), CLI entry points
+1. **Use `llms.txt` for quick reference** — the canonical package version (0.23.3), Python requirements (>=3.11,<3.15), CLI entry points
 2. **Refer to `llms-full.txt` for implementation details** — output contracts, rule structure, custom rule patterns, handler types
 3. **Check `src/azure_functions_doctor/cli.py`** — authoritative source for CLI options and validation
 4. **Review `src/azure_functions_doctor/assets/rules/v2.json`** — complete ruleset with check definitions

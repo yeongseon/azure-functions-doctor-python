@@ -9,16 +9,13 @@ This guide provides instructions for contributing to Azure Functions Doctor. Fol
    ```bash
    git remote add upstream https://github.com/yeongseon/azure-functions-doctor-python.git
    ```
-3. Create and activate a virtual environment (using venv or your preferred tool).
-4. Install the package in editable mode with development dependencies:
+3. Install [uv](https://docs.astral.sh/uv/getting-started/installation/); the Makefile uses it to create `.venv` and install Hatch (POSIX `make` needed: Linux, macOS or WSL 2).
+4. Set up the development environment:
    ```bash
-   pip install -e ".[dev]"
+   make install
    ```
-5. Set up the pre-commit hooks:
-   ```bash
-   pre-commit install
-   ```
-6. Verify your setup by running the full quality gate:
+   `make install` also installs the pre-commit hooks outside CI. To reinstall them later, run `make precommit-install`.
+5. Verify your setup by running the full quality gate:
    ```bash
    make check-all
    ```

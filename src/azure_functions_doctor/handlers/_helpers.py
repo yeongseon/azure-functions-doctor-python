@@ -2,6 +2,7 @@ import ast
 from collections.abc import Callable, Iterable, Iterator
 import contextvars
 from fnmatch import fnmatch
+import importlib.util
 from pathlib import Path
 import re
 import sys
@@ -313,17 +314,12 @@ def _source_contains_langgraph_functionapp_export(source: str) -> bool:
     return False
 
 
-def _discover_functionapp_aliases(source: str) -> set[str]:
-    """Extract variable names assigned a supported app container or ``Blueprint()`` call.
-
-    Scans AST assignments like ``app = func.FunctionApp()`` and
-    ``bp = Blueprint()`` to discover alias names used for decorators.
-    Returns the set of discovered names, or ``{"app"}`` when none are found.
-    """
+def _assigned_app_names(source: str) -> set[str]:
+    """Return variable names assigned a supported app container or ``Blueprint()`` call."""
     try:
         tree = parse_source(source)
     except SyntaxError:
-        return {"app"}
+        return set()
 
     target_attrs = FUNCTION_APP_CONTAINERS | {"Blueprint"}
     import_aliases = _resolve_import_aliases(tree, target_attrs)
@@ -341,7 +337,293 @@ def _discover_functionapp_aliases(source: str) -> set[str]:
                 for target in node.targets:
                     if isinstance(target, ast.Name):
                         names.add(target.id)
-    return names or {"app"}
+    return names
+
+
+def _discover_functionapp_aliases(source: str) -> set[str]:
+    """Extract variable names assigned a supported app container or ``Blueprint()`` call.
+
+    Scans AST assignments like ``app = func.FunctionApp()`` and
+    ``bp = Blueprint()`` to discover alias names used for decorators.
+    Returns the set of discovered names, or ``{"app"}`` when none are found.
+    """
+    return _assigned_app_names(source) or {"app"}
+
+
+def _is_imported_name(source: str, name: str) -> bool:
+    """Return True when ``name`` is bound by an import statement."""
+    try:
+        tree = parse_source(source)
+    except SyntaxError:
+        return False
+    return any(
+        isinstance(node, (ast.Import, ast.ImportFrom))
+        and any((a.asname or a.name.split(".")[0]) == name for a in node.names)
+        for node in ast.walk(tree)
+    )
+
+
+def _is_bound_name(source: str, name: str) -> bool:
+    """Return True when ``name`` is bound by an import, def/class, or assignment."""
+    if _is_imported_name(source, name):
+        return True
+    try:
+        tree = parse_source(source)
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if node.name == name:
+                return True
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Name) and t.id == name for t in targets):
+                return True
+    return False
+
+
+_EXTERNAL_RESOLVE_DEPTH = 8
+
+
+def _locate_external_module(parts: tuple[str, ...]) -> tuple[Path | None, list[str]] | None:
+    """Find an importable module's source file without importing it.
+
+    Returns ``(source_file, package_search_dirs)`` (``source_file`` is ``None`` for a
+    namespace package) or ``None`` when the module is not installed or has no readable
+    Python source. Only the top-level name goes through ``importlib.util.find_spec``
+    (which does not import it); submodules are located on disk below it.
+    """
+    try:
+        spec = importlib.util.find_spec(parts[0])
+    except (ImportError, ValueError):
+        return None
+    if spec is None:
+        return None
+    dirs = [str(p) for p in spec.submodule_search_locations or []]
+    origin = spec.origin if spec.has_location and spec.origin else None
+    source = Path(origin) if origin and origin.endswith(".py") else None
+    if source is None and not dirs:
+        return None
+    for part in parts[1:]:
+        found: Path | None = None
+        for directory in dirs:
+            for candidate in (
+                Path(directory) / part / "__init__.py",
+                Path(directory) / f"{part}.py",
+            ):
+                if candidate.is_file():
+                    found = candidate
+                    break
+            if found is not None:
+                break
+        if found is None:
+            return None
+        source = found
+        dirs = [str(found.parent)] if found.name == "__init__.py" else []
+    return source, dirs
+
+
+def _external_exports_app(
+    parts: tuple[str, ...],
+    name: str,
+    depth: int = 0,
+    seen: frozenset[tuple[str, ...]] = frozenset(),
+) -> bool | None:
+    """Tell whether ``from <parts> import name`` yields a FunctionApp/Blueprint.
+
+    Reads the module source with ``ast`` only; nothing is imported or executed.
+    ``True``: the module (or a re-export it follows) assigns ``name`` a
+    ``FunctionApp()``/``Blueprint()`` or an ``adapter.function_app`` export.
+    ``False``: the module resolves and clearly does not (a submodule, class,
+    function, or plain value). ``None``: it cannot be resolved or inspected
+    (not installed, compiled, star import, ``__getattr__``, depth/cycle guard).
+    """
+    key = (*parts, name)
+    if depth > _EXTERNAL_RESOLVE_DEPTH or key in seen:
+        return None
+    located = _locate_external_module(parts)
+    if located is None:
+        return None
+    source_file, dirs = located
+    if source_file is None:
+        return False if any((Path(d) / f"{name}.py").is_file() for d in dirs) else None
+    # A submodule of the package shadows nothing here: ``from pkg import app`` with
+    # pkg/app.py binds the module, not an application object.
+    if source_file.name == "__init__.py" and any(
+        (Path(d) / f"{name}.py").is_file() or (Path(d) / name / "__init__.py").is_file()
+        for d in dirs
+    ):
+        init_text = _read_project_python_file(source_file)
+        if init_text is None or not _is_bound_name(init_text, name):
+            return False
+    content = _read_project_python_file(source_file)
+    if content is None:
+        return None
+    try:
+        tree = parse_source(content)
+    except (SyntaxError, RecursionError, MemoryError, ValueError):
+        return None
+    if name in _assigned_app_names(content):
+        return True
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Assign)
+            and isinstance(node.value, ast.Attribute)
+            and node.value.attr == "function_app"
+            and any(isinstance(t, ast.Name) and t.id == name for t in node.targets)
+        ):
+            return _source_contains_langgraph_functionapp_export(content)
+    inconclusive = False
+    is_package = source_file.name == "__init__.py"
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            if any(a.name == "*" for a in node.names):
+                inconclusive = True
+                continue
+            for alias in node.names:
+                if (alias.asname or alias.name) != name:
+                    continue
+                if node.level:
+                    base = parts if is_package else parts[:-1]
+                    keep = len(base) - (node.level - 1)
+                    if keep < 0:
+                        inconclusive = True
+                        continue
+                    module = (*base[:keep], *(node.module.split(".") if node.module else ()))
+                elif node.module:
+                    module = tuple(node.module.split("."))
+                else:
+                    continue
+                if not module:
+                    inconclusive = True
+                    continue
+                result = _external_exports_app(module, alias.name, depth + 1, seen | {key})
+                if result:
+                    return True
+                if result is None:
+                    inconclusive = True
+        elif isinstance(node, ast.FunctionDef) and node.name == "__getattr__":
+            inconclusive = True
+    return None if inconclusive else False
+
+
+def _project_app_aliases(
+    path: Path, *, accept_unresolved_app: bool = False
+) -> dict[Path, set[str]]:
+    """Map each project file to the app/Blueprint names usable as decorator receivers.
+
+    Beyond names assigned in the file itself, a ``from <module> import name [as x]``
+    counts when ``<module>`` (absolute or relative, module file or package
+    ``__init__.py``) is a project file that assigns ``name`` a
+    ``FunctionApp()``/``Blueprint()`` or itself re-exports it from another project
+    file. Project modules that merely use the same name for something else are ignored.
+
+    A name imported from a module outside the project and used as a decorator receiver
+    is resolved from the module's source without importing it (see
+    :func:`_external_exports_app`): it counts when that source exports an app, is
+    ignored when the module resolves and clearly exports none (``from flask import
+    app`` is a submodule). A bare ``app`` from a module that cannot be resolved (not
+    installed where Doctor runs, compiled, star import) counts only when
+    *accept_unresolved_app* is set, which keeps the earlier behavior of the route,
+    binding and programming-model checks; the decorator-order checks leave it off.
+    No project or third-party code is executed.
+    """
+    contents = list(_iter_project_py_contents(path))
+    assigned: dict[Path, set[str]] = {}
+    imports: dict[Path, list[tuple[Path, str, str]]] = {}
+    external: dict[Path, list[tuple[tuple[str, ...], str, str]]] = {}
+    modules: dict[tuple[str, ...], Path] = {}
+    parts_of: dict[Path, tuple[str, ...]] = {}
+    for py_file, _content in contents:
+        rel = py_file.relative_to(path).with_suffix("")
+        parts = rel.parts[:-1] if rel.name == "__init__" else rel.parts
+        parts_of[py_file] = parts
+        modules[parts] = py_file
+
+    def find_module(parts: tuple[str, ...]) -> Path | None:
+        if parts in modules:
+            return modules[parts]
+        # An import root below the project root (for example ``src/``): accept a
+        # unique suffix match only.
+        matches = [f for key, f in modules.items() if key[-len(parts) :] == parts and parts]
+        return matches[0] if len(matches) == 1 else None
+
+    receivers: dict[Path, set[str]] = {}
+    for py_file, content in contents:
+        assigned[py_file] = _assigned_app_names(content)
+        imports[py_file] = []
+        external[py_file] = []
+        receivers[py_file] = set()
+        try:
+            tree = parse_source(content)
+        except SyntaxError:
+            continue
+        is_package = py_file.name == "__init__.py"
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                for dec in node.decorator_list:
+                    target = dec.func if isinstance(dec, ast.Call) else dec
+                    if isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name):
+                        receivers[py_file].add(target.value.id)
+                continue
+            if not isinstance(node, ast.ImportFrom):
+                continue
+            module = tuple(node.module.split(".")) if node.module else ()
+            if node.level:
+                base = parts_of[py_file] if is_package else parts_of[py_file][:-1]
+                keep = len(base) - (node.level - 1)
+                if keep < 0:
+                    continue
+                target_file = modules.get(base[:keep] + module)
+            else:
+                target_file = find_module(module)
+            if target_file is None:
+                if module and not node.level:
+                    external[py_file].extend(
+                        (module, alias.name, alias.asname or alias.name) for alias in node.names
+                    )
+                continue
+            imports[py_file].extend(
+                (target_file, alias.name, alias.asname or alias.name) for alias in node.names
+            )
+
+    def exports(py_file: Path, name: str, seen: set[Path]) -> bool:
+        # Iterative walk of the re-export chain (no recursion limit on long chains).
+        stack = [(py_file, name)]
+        visited = {(py_file, name)}
+        while stack:
+            current, current_name = stack.pop()
+            if current_name in assigned[current]:
+                return True
+            for target, original, local in imports[current]:
+                step = (target, original)
+                if local == current_name and target not in seen and step not in visited:
+                    visited.add(step)
+                    stack.append(step)
+        return False
+
+    resolved: dict[tuple[tuple[str, ...], str], bool | None] = {}
+    aliases: dict[Path, set[str]] = {}
+    for py_file, content in contents:
+        names = set(assigned[py_file])
+        # Legacy fallback: a bare ``app`` with no visible binding in the file.
+        if not names and not _is_bound_name(content, "app"):
+            names = {"app"}
+        names.update(
+            local
+            for target, original, local in imports[py_file]
+            if exports(target, original, {py_file})
+        )
+        for module, original, local in external[py_file]:
+            if local not in receivers[py_file] or local in names:
+                continue
+            if (module, original) not in resolved:
+                resolved[module, original] = _external_exports_app(module, original)
+            result = resolved[module, original]
+            if result or (result is None and accept_unresolved_app and local == "app"):
+                names.add(local)
+        aliases[py_file] = names
+    return aliases
 
 
 def _collect_blueprint_aliases(source: str) -> set[str]:
@@ -633,37 +915,73 @@ def _collect_unregistered_blueprint_aliases(path: Path) -> set[str]:
     return {name for _file, name in unregistered}
 
 
-def _decorator_simple_name(dec: ast.expr) -> str | None:
+_TOOLKIT_DECORATOR_NAMES = frozenset(
+    {"validate_http", "with_context", "openapi", "openapi_metadata", "langgraph_metadata"}
+)
+_TOOLKIT_DECORATOR_MODULES = ("azure_functions_validation", "azure_functions_logging")
+
+
+def _toolkit_decorator_aliases(tree: ast.Module) -> dict[str, str]:
+    """Map a local ``from <toolkit> import name as alias`` back to the real decorator name.
+
+    Only statically visible imports are resolved, so ``from
+    azure_functions_validation import validate_http as vh`` lets ``@vh(...)`` count
+    as ``@validate_http``. No project code is executed.
+    """
+    aliases: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ImportFrom) or node.module is None:
+            continue
+        if not node.module.startswith(("azure_functions_openapi", *_TOOLKIT_DECORATOR_MODULES)):
+            continue
+        for alias in node.names:
+            if alias.asname and alias.name in _TOOLKIT_DECORATOR_NAMES:
+                aliases[alias.asname] = alias.name
+    return aliases
+
+
+def _decorator_simple_name(dec: ast.expr, aliases: dict[str, str] | None = None) -> str | None:
     """Extract the leaf name of a decorator.
 
     Handles bare ``@name``, attribute ``@mod.name`` and call ``@mod.name(...)``
     forms, returning the final identifier (``name``) or ``None`` when the
-    decorator has no simple name (e.g. subscripts).
+    decorator has no simple name (e.g. subscripts). A bare ``@alias`` is mapped
+    back through *aliases* (see :func:`_toolkit_decorator_aliases`).
     """
     node: ast.expr = dec.func if isinstance(dec, ast.Call) else dec
     if isinstance(node, ast.Name):
-        return node.id
+        return (aliases or {}).get(node.id, node.id)
     if isinstance(node, ast.Attribute):
         return node.attr
     return None
 
 
-def _validate_http_above_binding(
-    node: ast.FunctionDef | ast.AsyncFunctionDef, app_aliases: set[str]
-) -> bool:
-    """Return True when ``@validate_http`` sits above an ``@app.<binding>`` decorator.
+#: Runtime wrappers that must sit below the binding decorator. Metadata-only
+#: decorators (``@openapi`` and friends) are deliberately absent: they are valid
+#: above or below the route when the completed app is scanned.
+_RUNTIME_WRAPPERS = ("validate_http", "with_context")
+
+
+def _wrapper_above_binding(
+    node: ast.FunctionDef | ast.AsyncFunctionDef,
+    app_aliases: set[str],
+    dec_aliases: dict[str, str] | None = None,
+) -> str | None:
+    """Return the runtime wrapper stacked above an ``@app.<binding>`` decorator, if any.
 
     ``decorator_list`` index 0 is the topmost/outermost decorator. When
-    ``@validate_http`` has a lower index than any Azure Functions binding
-    decorator (an ``@<app>.<name>`` attribute call on a discovered FunctionApp
-    alias), it wraps the SDK ``FunctionBuilder`` instead of the handler and is
-    therefore inactive.
+    ``@validate_http`` or ``@with_context`` has a lower index than any Azure
+    Functions binding decorator (an ``@<app>.<name>`` attribute call on a
+    discovered FunctionApp alias), it wraps the SDK ``FunctionBuilder`` instead
+    of the handler and is therefore inactive. The topmost offending wrapper is
+    returned.
     """
-    validate_idx: int | None = None
+    wrapper_idx: dict[str, int] = {}
     binding_indices: list[int] = []
     for i, dec in enumerate(node.decorator_list):
-        if validate_idx is None and _decorator_simple_name(dec) == "validate_http":
-            validate_idx = i
+        name = _decorator_simple_name(dec, dec_aliases)
+        if name in _RUNTIME_WRAPPERS and name not in wrapper_idx:
+            wrapper_idx[name] = i
         inner: ast.expr = dec.func if isinstance(dec, ast.Call) else dec
         if (
             isinstance(inner, ast.Attribute)
@@ -671,15 +989,21 @@ def _validate_http_above_binding(
             and inner.value.id in app_aliases
         ):
             binding_indices.append(i)
-    if validate_idx is None or not binding_indices:
-        return False
-    return any(validate_idx < binding_idx for binding_idx in binding_indices)
+    if not binding_indices:
+        return None
+    last_binding = max(binding_indices)
+    above = [(idx, name) for name, idx in wrapper_idx.items() if idx < last_binding]
+    return min(above)[1] if above else None
 
 
 def _collect_inverted_decorator_order(
     path: Path, expected_order: list[str]
-) -> list[tuple[str, int]]:
-    """Return "(file:function, lineno)" pairs whose decorators violate *expected_order*.
+) -> list[tuple[str, int, str]]:
+    """Return "(file:function, lineno, reason)" tuples whose decorators violate *expected_order*.
+
+    *reason* is ``"pair"`` for an inverted validation/logging pairing and
+    ``"binding:<name>"`` for ``@<name>`` (``validate_http`` or ``with_context``)
+    stacked above a binding decorator.
 
     *expected_order* lists decorator leaf names from **outermost to innermost**
     (the intended top-to-bottom stacking). For the validation/logging pairing
@@ -688,19 +1012,23 @@ def _collect_inverted_decorator_order(
     decorator, so the expected names must appear in the same relative order. A
     function is flagged when two or more of the expected decorators are present
     but their actual relative order does not match *expected_order*.
-    A function is also flagged when ``@validate_http`` appears *above* (outer to)
-    any Azure Functions binding decorator (e.g. ``@app.route``,
-    ``@app.durable_client_input``). In that order ``@validate_http`` receives an
-    SDK ``FunctionBuilder`` instead of the handler, so validation is inactive and
-    no endpoint metadata is emitted -- a silent "dead handler".
+    A function is also flagged when ``@validate_http`` or ``@with_context``
+    appears *above* (outer to) any Azure Functions binding decorator (e.g.
+    ``@app.route``, ``@app.durable_client_input``). In that order the wrapper
+    receives an SDK ``FunctionBuilder`` instead of the handler, so it is
+    inactive (no validation, no endpoint metadata, no logging context) -- a
+    silent "dead handler". Metadata-only decorators such as ``@openapi`` are
+    never part of this check.
     """
-    inverted: list[tuple[str, int]] = []
+    inverted: list[tuple[str, int, str]] = []
+    project_aliases = _project_app_aliases(path)
     for py_file, content in _iter_project_py_contents(path):
         try:
             tree = parse_source(content)
         except SyntaxError:
             continue
-        app_aliases = _discover_functionapp_aliases(content)
+        app_aliases = project_aliases[py_file]
+        dec_aliases = _toolkit_decorator_aliases(tree)
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
@@ -708,7 +1036,7 @@ def _collect_inverted_decorator_order(
                 continue
             positions: dict[str, int] = {}
             for i, dec in enumerate(node.decorator_list):
-                name = _decorator_simple_name(dec)
+                name = _decorator_simple_name(dec, dec_aliases)
                 if name in expected_order and name not in positions:
                     positions[name] = i
             present = [name for name in expected_order if name in positions]
@@ -716,10 +1044,11 @@ def _collect_inverted_decorator_order(
             if len(present) >= 2:
                 actual = sorted(present, key=lambda name: positions[name])
                 if actual != present:
-                    inverted.append((label, node.decorator_list[0].lineno))
+                    inverted.append((label, node.decorator_list[0].lineno, "pair"))
                     continue
-            if _validate_http_above_binding(node, app_aliases):
-                inverted.append((label, node.decorator_list[0].lineno))
+            wrapper = _wrapper_above_binding(node, app_aliases, dec_aliases)
+            if wrapper is not None:
+                inverted.append((label, node.decorator_list[0].lineno, f"binding:{wrapper}"))
     return inverted
 
 
@@ -813,12 +1142,14 @@ def _collect_routes_missing_validate_http_locations(
     inactive even though the decorator name is present.
     """
     uncovered: list[tuple[str, int, int | None, int]] = []
+    project_aliases = _project_app_aliases(path)
     for py_file, content in _iter_project_py_contents(path):
         try:
             tree = parse_source(content)
         except SyntaxError:
             continue
-        app_aliases = _discover_functionapp_aliases(content)
+        app_aliases = project_aliases[py_file]
+        dec_aliases = _toolkit_decorator_aliases(tree)
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
@@ -839,9 +1170,10 @@ def _collect_routes_missing_validate_http_locations(
                     is_route = True
                     if route_idx is None:
                         route_idx = i
-                if validate_idx is None and _decorator_simple_name(dec) == "validate_http":
+                dec_name = _decorator_simple_name(dec, dec_aliases)
+                if validate_idx is None and dec_name == "validate_http":
                     validate_idx = i
-                if _decorator_simple_name(dec) in _ENDPOINT_METADATA_DECORATORS:
+                if dec_name in _ENDPOINT_METADATA_DECORATORS:
                     has_other_metadata = True
             has_active_validate_http = (
                 validate_idx is not None and route_idx is not None and validate_idx > route_idx
@@ -1000,12 +1332,13 @@ def _collect_anonymous_auth_routes(
     True, routes without any ``auth_level`` keyword are also reported.
     """
     flagged: list[tuple[str, int]] = []
+    project_aliases = _project_app_aliases(path, accept_unresolved_app=True)
     for py_file, content in _iter_project_py_contents(path):
         try:
             tree = parse_source(content)
         except SyntaxError:
             continue
-        app_aliases = _discover_functionapp_aliases(content)
+        app_aliases = project_aliases[py_file]
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
@@ -1052,12 +1385,13 @@ def _collect_binding_connections(path: Path) -> list[tuple[str, str, int]]:
     ``connection`` keyword, without hard-coding a decorator whitelist.
     """
     references: list[tuple[str, str, int]] = []
+    project_aliases = _project_app_aliases(path, accept_unresolved_app=True)
     for py_file, content in _iter_project_py_contents(path):
         try:
             tree = parse_source(content)
         except SyntaxError:
             continue
-        app_aliases = _discover_functionapp_aliases(content)
+        app_aliases = project_aliases[py_file]
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
@@ -1297,20 +1631,25 @@ def _collect_unsupported_metadata_versions(
     return found
 
 
-def _source_contains_ast(source: str, identifier: str) -> bool:
+def _source_contains_ast(source: str, identifier: str, app_aliases: set[str] | None = None) -> bool:
     """Return True when the source contains a decorator like ``@identifier.xxx``.
 
     ``identifier`` may be a pipe-separated list (e.g. ``"app|bp"``) to match
     any of the given names, which covers both ``@app.route()`` and the
-    Blueprint-style ``@bp.route()``.
+    Blueprint-style ``@bp.route()``. A listed name stops counting when the file
+    imports it (for example ``from flask import app``) unless the import resolves
+    to a project module that defines the app or Blueprint. A name the file
+    assigns itself still counts, so wrapped or factory-built apps keep being
+    detected.
 
     Additionally, ``FunctionApp()`` and ``Blueprint()`` variable assignments are
     discovered automatically so that custom aliases (e.g. ``fa = func.FunctionApp()``)
-    are recognised even when they are not listed in ``identifier``.
+    are recognised even when they are not listed in ``identifier``. Pass
+    *app_aliases* (from :func:`_project_app_aliases`) to also accept names imported
+    from a project module.
     """
-    identifiers = set(identifier.split("|"))
-    # Merge in dynamically-discovered aliases
-    identifiers |= _discover_functionapp_aliases(source)
+    identifiers = {name for name in identifier.split("|") if not _is_imported_name(source, name)}
+    identifiers |= _assigned_app_names(source) if app_aliases is None else app_aliases
     try:
         tree = parse_source(source)
     except SyntaxError:
