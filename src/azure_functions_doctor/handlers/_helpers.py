@@ -996,6 +996,93 @@ def _wrapper_above_binding(
     return min(above)[1] if above else None
 
 
+_DB_BINDING_DECORATORS = frozenset({"trigger", "input", "output", "inject_reader", "inject_writer"})
+
+
+def _resolved_toolkit_names(tree: ast.Module, module: str, name: str) -> set[str]:
+    """Return the dotted spellings under which *tree* imports ``module.name``."""
+    spellings: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            if node.module == module or node.module.startswith(f"{module}."):
+                spellings.update(a.asname or a.name for a in node.names if a.name == name)
+        elif isinstance(node, ast.Import):
+            spellings.update(f"{a.asname or a.name}.{name}" for a in node.names if a.name == module)
+    return spellings
+
+
+def _assigned_db_bindings(tree: ast.Module) -> set[str]:
+    """Return names assigned from ``azure_functions_db.DbBindings()`` in *tree*."""
+    constructors = _resolved_toolkit_names(tree, "azure_functions_db", "DbBindings")
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)):
+            continue
+        if not isinstance(node.value, ast.Call):
+            continue
+        if _dotted_call_name(node.value.func) not in constructors:
+            continue
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        names.update(t.id for t in targets if isinstance(t, ast.Name))
+    return names
+
+
+def _collect_toolkit_wrappers_above_binding(path: Path) -> list[tuple[str, int, str]]:
+    """Find import-resolved logging/DB wrappers stacked above a binding decorator.
+
+    Unlike :func:`_collect_inverted_decorator_order` this needs no package gate:
+    only ``with_context`` imported from ``azure_functions_logging`` and methods of
+    a ``DbBindings()`` instance are considered. No project code is executed.
+    """
+    trees: dict[Path, ast.Module] = {}
+    db_modules: dict[str, set[str]] = {}
+    for py_file, content in _iter_project_py_contents(path):
+        try:
+            tree = parse_source(content)
+        except SyntaxError:
+            continue
+        trees[py_file] = tree
+        module = py_file.parent.name if py_file.stem == "__init__" else py_file.stem
+        db_modules.setdefault(module, set()).update(_assigned_db_bindings(tree))
+
+    found: list[tuple[str, int, str]] = []
+    project_aliases = _project_app_aliases(path)
+    for py_file, tree in trees.items():
+        context_names = _resolved_toolkit_names(tree, "azure_functions_logging", "with_context")
+        db_names = _assigned_db_bindings(tree)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module:
+                exported = db_modules.get(node.module.split(".")[-1], set())
+                db_names.update(a.asname or a.name for a in node.names if a.name in exported)
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            above: str | None = None
+            for dec in node.decorator_list:
+                target = dec.func if isinstance(dec, ast.Call) else dec
+                spelled = _dotted_call_name(target)
+                if (
+                    isinstance(target, ast.Attribute)
+                    and isinstance(target.value, ast.Name)
+                    and target.value.id in project_aliases[py_file]
+                ):
+                    if above is not None:
+                        label = f"{py_file.relative_to(path)}:{node.name}"
+                        found.append((label, node.decorator_list[0].lineno, above))
+                        break
+                elif above is None and spelled in context_names:
+                    above = "with_context"
+                elif (
+                    above is None
+                    and isinstance(target, ast.Attribute)
+                    and isinstance(target.value, ast.Name)
+                    and target.value.id in db_names
+                    and target.attr in _DB_BINDING_DECORATORS
+                ):
+                    above = f"{target.value.id}.{target.attr}"
+    return found
+
+
 def _collect_inverted_decorator_order(
     path: Path, expected_order: list[str]
 ) -> list[tuple[str, int, str]]:
