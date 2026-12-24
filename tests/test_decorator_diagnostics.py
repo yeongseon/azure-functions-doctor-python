@@ -1,6 +1,7 @@
 from importlib import import_module
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures" / "v2"
@@ -470,3 +471,68 @@ def test_long_reexport_chain_does_not_raise_recursion_error(tmp_path: Path) -> N
     assert [
         lbl for lbl, _ln, _why in helpers._collect_inverted_decorator_order(tmp_path, _ORDER)
     ] == ["handlers.py:bad"]
+
+
+def _write(root: Path, name: str, content: str) -> None:
+    (root / name).write_text(content, encoding="utf-8")
+
+
+def _run(root: Path) -> dict[str, str]:
+    doctor_cls = import_module("azure_functions_doctor.doctor").Doctor
+    results = doctor_cls(str(root)).run_all_checks()
+    item = next(i for s in results for i in s["items"] if i["label"] == "Decorator order")
+    return {"status": item["status"], "detail": item["value"]}
+
+
+# ---------------------------------------------------------------------------
+# Logging/DB wrappers above a binding, without the validation package (#708)
+# ---------------------------------------------------------------------------
+
+_APP_HEADER = "import azure.functions as func\n\napp = func.FunctionApp()\n"
+_DB_MODULE = "from azure_functions_db import DbBindings\n\ndb = DbBindings()\n"
+
+
+@pytest.mark.parametrize(
+    ("imports", "decorators", "expected"),
+    [
+        (
+            "from azure_functions_logging import with_context\n",
+            ("@with_context", "@app.route(route='x')"),
+            "@with_context",
+        ),
+        (
+            "import azure_functions_logging as afl\n",
+            ("@afl.with_context", "@app.route(route='x')"),
+            "@with_context",
+        ),
+        (
+            _DB_MODULE,
+            ("@db.output('out', url='u', table='t')", "@app.route(route='x')"),
+            "@db.output",
+        ),
+        (
+            "from shared import db\n",
+            ("@db.inject_reader('r', url='u', table='t')", "@app.route(route='x')"),
+            "@db.inject_reader",
+        ),
+        (
+            "from azure_functions_logging import with_context\n" + _DB_MODULE,
+            ("@app.route(route='x')", "@with_context", "@db.output('out', url='u', table='t')"),
+            None,
+        ),
+        ("from other import with_context\n", ("@with_context", "@app.route(route='x')"), None),
+        ("from other import db\n", ("@db.output('o')", "@app.route(route='x')"), None),
+    ],
+)
+def test_wrappers_above_binding_without_validation(
+    tmp_path: Path, imports: str, decorators: tuple[str, ...], expected: str | None
+) -> None:
+    stacked = "\n".join(decorators)
+    _write(tmp_path, "shared.py", _DB_MODULE)
+    _write(tmp_path, "function_app.py", f"{imports}{_APP_HEADER}\n{stacked}\ndef h(req): ...\n")
+    result = _run(tmp_path)
+    if expected is None:
+        assert result["status"] == "skip"
+    else:
+        assert result["status"] == "warn"
+        assert f"{expected} is above the binding decorator" in result["detail"]
