@@ -1,10 +1,13 @@
 name: Dependabot auto-merge
 
+# `pull_request_target` is blocked by default in public repositories since 2026-12-02.
+# `pull_request` is enough here: nothing is checked out and no secret other than
+# GITHUB_TOKEN is used.
 on:
-  pull_request_target:
+  pull_request:
   schedule:
     # Daily maturity sweep: re-evaluate young Dependabot PRs once they pass
-    # the cooldown window (pull_request_target only fires on open/synchronize).
+    # the cooldown window (pull_request only fires on open/synchronize).
     - cron: "23 3 * * *"
 
 permissions:
