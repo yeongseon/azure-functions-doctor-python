@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_release_gate_is_required_and_fail_closed() -> None:
     # Given publish configuration; When inspected; Then audit bypasses are rejected.
-    workflow = (ROOT / ".github/workflows/publish-pypi.yml").read_text()
+    workflow = (ROOT / ".github/workflows/publish.yml").read_text()
     gate = workflow.split("\n  runtime-dependency-audit:\n", 1)[1].split("\n  publish:\n", 1)[0]
     publish = workflow.split("\n  publish:\n", 1)[1].split("\n  notify-cookbook:\n", 1)[0]
     needs = re.search(r"needs: \[(.*?)\]", publish)
@@ -33,7 +33,7 @@ def test_matrix_covers_supported_python_and_runtime_extras() -> None:
     # Given declared production closures; When compared; Then none is omitted.
     config = tomllib.loads((ROOT / "pyproject.toml").read_text())
     extras = set(config["project"]["optional-dependencies"]) - {"dev", "docs"}
-    workflow = (ROOT / ".github/workflows/publish-pypi.yml").read_text()
+    workflow = (ROOT / ".github/workflows/publish.yml").read_text()
     matrix = workflow.split("\n  runtime-dependency-audit:\n", 1)[1].split("    steps:\n", 1)[0]
     closures = re.search(r"closure: \[(.*?)\]", matrix)
     interpreters = re.search(r"interpreter: \[(.*?)\]", matrix)

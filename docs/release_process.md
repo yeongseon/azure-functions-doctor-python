@@ -15,7 +15,7 @@ gated step.
 | `release-please.yml` | version calculation, `CHANGELOG.md`, the Release PR, the tag, the GitHub Release |
 | `release-please.yml` → `standardize-release-notes` | presentation of the GitHub Release body only (layout + credits, see [Release notes layout](#release-notes-layout-and-credits)) |
 | `e2e-azure.yml` | real-Azure certification of one exact commit |
-| `publish-pypi.yml` | the only path that uploads to PyPI (triggered by `v*` tag pushes; `workflow_dispatch` is the manual recovery entrypoint) |
+| `publish.yml` | the only path that uploads to PyPI (triggered by `v*` tag pushes; `workflow_dispatch` is the manual recovery entrypoint) |
 
 **Do not hand-edit** `src/azure_functions_doctor/__init__.py` version strings, `CHANGELOG.md`, or
 `.release-please-manifest.json`. Release Please maintains all three.
@@ -95,7 +95,7 @@ existing tag-specific verification and publication gates intact.
 
 ## Step 3: The release workflow runs
 
-The tag starts `publish-pypi.yml`. Everything else is automatic:
+The tag starts `publish.yml`. Everything else is automatic:
 
 ```
 build -> lib-tests -> doctor-runtime-gate -> azure-e2e -> publish
@@ -115,7 +115,7 @@ step to dispatch and no freshness window to expire.
 
 Publication uses PyPI Trusted Publishing (OIDC); there is no API token to manage.
 
-`publish-pypi.yml` runs automatically on every `v*` tag push. `workflow_dispatch` is its manual
+`publish.yml` runs automatically on every `v*` tag push. `workflow_dispatch` is its manual
 recovery entrypoint — it takes **no inputs**; the workflow reads the version to verify from
 `github.ref_name`, so the dispatch **ref** must be the existing tag itself:
 
@@ -123,7 +123,7 @@ To re-run the same, unchanged candidate after an external or transient gate fail
 Azure deploy, a PyPI outage, a runner hiccup), nothing was uploaded, so the version is still free:
 
 ```bash
-gh workflow run publish-pypi.yml --ref v0.21.0
+gh workflow run publish.yml --ref v0.21.0
 ```
 
 If the failure instead requires a code or workflow correction, fix forward on `main` and let the
@@ -137,7 +137,7 @@ be the same release candidate.
 
 After Release Please creates the GitHub Release, the `standardize-release-notes` job rewrites
 **only the Release body** with `tools/release_notes.py`. It does not create or move tags, does not
-edit `CHANGELOG.md`, and runs separately from `publish-pypi.yml`, so it cannot block a release.
+edit `CHANGELOG.md`, and runs separately from `publish.yml`, so it cannot block a release.
 The items are the ones Release Please already generated, so the Release and `CHANGELOG.md` list
 the same changes. The tool refuses to write if a PR or commit reference would be dropped.
 
@@ -183,9 +183,9 @@ Editing a historical Release never republishes a package and never touches the t
 | `make release-patch` / `release-minor` / `release-major` / `release` | merge the Release PR |
 | `make changelog` / `make commit-changelog` (git-cliff) | Release Please writes `CHANGELOG.md` |
 | `make tag-release` | Release Please creates the tag |
-| `make publish-pypi` (local `hatch publish`) | the `publish` job in `publish-pypi.yml` |
+| `make publish-pypi` (local `hatch publish`) | the `publish` job in `publish.yml` |
 | `cliff.toml` | `release-please-config.json` |
-| manual Azure certification dispatch | the `azure-e2e` job in `publish-pypi.yml` |
+| manual Azure certification dispatch | the `azure-e2e` job in `publish.yml` |
 
 These Makefile targets are **deleted**, not merely discouraged, so nothing can create a second writer
 for the version, changelog, or tags — or push an ungated artifact to PyPI.
@@ -212,7 +212,7 @@ python tools/audit_release_tags.py --tag v0.23.1      # gate mode; exits 1 on an
 python tools/audit_release_tags.py --all [--json]     # version-by-version audit of every local tag
 ```
 
-- **Gate mode** runs in the `build` job of `publish-pypi.yml` before a candidate is built, so a
+- **Gate mode** runs in the `build` job of `publish.yml` before a candidate is built, so a
   mismatched or off-main tag fails before any artifact exists. It never honours exceptions.
 - **Audit mode** runs in the `quality` job of `ci-test.yml` (pull requests and `main`). Verified
   historical defects are listed in `KNOWN_EXCEPTIONS` in the tool, each pinned to the tagged commit
@@ -229,7 +229,7 @@ python tools/audit_release_tags.py --all [--json]     # version-by-version audit
 
 | Situation | Action |
 |---|---|
-| Any gate failed | Nothing was uploaded. Fix the cause and re-run `publish-pypi.yml` on the same tag, or fix forward on `main` and let the next Release PR cut a new version. Never move or reuse a tag. |
+| Any gate failed | Nothing was uploaded. Fix the cause and re-run `publish.yml` on the same tag, or fix forward on `main` and let the next Release PR cut a new version. Never move or reuse a tag. |
 | Tag exists but was never published | A valid resting state. Re-run publish, or abandon the version and let the next release take the following number. |
 | Release PR stopped appearing | Check for a stale `autorelease: pending` label on an already-merged Release PR. Release Please treats that as a release in flight and will not open another. This failure is silent — the workflow still reports success. |
 | Automation unavailable (break-glass) | Bump `__version__`, match `.release-please-manifest.json`, commit, tag, push. The tag starts the same gated workflow — never bypass it. |

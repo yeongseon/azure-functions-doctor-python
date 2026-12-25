@@ -16,7 +16,7 @@ version. Any other tag shape is reported as unrecognized.
 Two modes (both strictly read-only; no tag, ref or release is created, moved or
 deleted, and no network or token is used):
 
-* ``--tag vX.Y.Z``   gate mode, used by ``publish-pypi.yml`` before a candidate
+* ``--tag vX.Y.Z``   gate mode, used by ``publish.yml`` before a candidate
   is built. Historical exceptions are deliberately **not** honoured here: a
   tag being published must always satisfy both checks.
 * ``--all``          deterministic version-by-version audit of every local tag.

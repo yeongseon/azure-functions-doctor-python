@@ -3,7 +3,7 @@ name: e2e-azure
 # Azure Release Certification: deploys to real Azure, runs the live e2e suite,
 # and records an azure-cert artifact for the exact commit + version.
 #
-# It runs as a GATE INSIDE publish-pypi.yml (workflow_call), so certification
+# It runs as a GATE INSIDE publish.yml (workflow_call), so certification
 # always covers the exact commit being published and no cross-run matching is
 # needed. workflow_dispatch is kept for standalone verification and debugging.
 on:
