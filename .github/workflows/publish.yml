@@ -236,7 +236,7 @@ jobs:
     name: Publish to PyPI
     needs: [build, lib-tests, doctor-runtime-gate, azure-e2e, runtime-dependency-audit]
     runs-on: ubuntu-latest
-    environment: pypi
+    environment: production
     permissions:
       id-token: write
     steps:

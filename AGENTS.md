@@ -233,24 +233,24 @@ feat:/fix: PR merged into main
         |  maintainer reviews and merges
   tag vX.Y.Z + GitHub Release
         |
-  publish-pypi.yml  (started by the tag)
+  publish.yml  (started by the tag)
         build -> lib-tests -> doctor-runtime-gate
               -> azure-e2e -> PyPI
 ```
 
 1. Merge Conventional-Commit PRs into `main`. Release Please keeps an open **Release PR** showing exactly what the next release would be.
 2. Merging that Release PR is the act of cutting a release.
-3. Release Please tags the release commit and publishes the GitHub Release. The tag starts `publish-pypi.yml`.
+3. Release Please tags the release commit and publishes the GitHub Release. The tag starts `publish.yml`.
 4. Every verification tier runs in that one workflow. PyPI upload happens only if all of them pass.
 5. Update `docs/changelog.md` separately if needed. It holds hand-maintained version history and migration notes, and Release Please does not touch it.
 
 **Certification is an in-chain gate.** `azure-e2e` deploys to real Azure and runs the live e2e suite at the same ref being published, so it covers the exact published commit by construction. There is no separate certification step to dispatch, and no cross-run SHA or freshness matching to get wrong.
 
-**`RELEASE_PLEASE_TOKEN` is load-bearing.** It is a fine-grained PAT stored as a repository secret. The default `GITHUB_TOKEN` cannot trigger other workflows, which would leave the Release PR without the required status checks — permanently unmergeable — and would stop the tag from starting `publish-pypi.yml`. The PAT grants repository write only; PyPI upload uses OIDC Trusted Publishing and cannot be reached with it. **Fine-grained PATs expire**: when it does, no Release PR appears. Regenerate it and update the secret before the expiry date.
+**`RELEASE_PLEASE_TOKEN` is load-bearing.** It is a fine-grained PAT stored as a repository secret. The default `GITHUB_TOKEN` cannot trigger other workflows, which would leave the Release PR without the required status checks — permanently unmergeable — and would stop the tag from starting `publish.yml`. The PAT grants repository write only; PyPI upload uses OIDC Trusted Publishing and cannot be reached with it. **Fine-grained PATs expire**: when it does, no Release PR appears. Regenerate it and update the secret before the expiry date.
 
 ### Tiered runtime verification (what gates a release)
 
-Every tier runs inside `publish-pypi.yml` on the tag, and **all of them gate the upload**:
+Every tier runs inside `publish.yml` on the tag, and **all of them gate the upload**:
 
 | Tier | Catches |
 | --- | --- |
@@ -261,7 +261,7 @@ Every tier runs inside `publish-pypi.yml` on the tag, and **all of them gate the
 | `publish` | uploads the exact artifact `build` produced; it never rebuilds |
 
 ### Recovery
-- **Any gate failed.** Nothing was uploaded, so the version is still free. `publish-pypi.yml` runs automatically on every `v*` tag push, and `workflow_dispatch` is its recovery path for re-running that same trigger manually — it takes **no inputs**; the workflow reads the version to verify from `github.ref_name`, so the dispatch **ref** must be the existing tag itself: `gh workflow run publish-pypi.yml --ref vX.Y.Z` (not `--ref main` with a `tag=` input — that input does not exist, and dispatching against `main` would compare the package version against the literal ref name `main` and fail the check even if it were accepted). Use this to retry the *same unchanged* tagged candidate after an external or transient gate failure (a flaky Azure deploy, a PyPI outage, a runner hiccup). If the failure instead requires a code or workflow correction, fix forward on `main` and let the next Release PR cut a new version — never move or reuse a tag to make a changed commit appear to be the same release candidate.
+- **Any gate failed.** Nothing was uploaded, so the version is still free. `publish.yml` runs automatically on every `v*` tag push, and `workflow_dispatch` is its recovery path for re-running that same trigger manually — it takes **no inputs**; the workflow reads the version to verify from `github.ref_name`, so the dispatch **ref** must be the existing tag itself: `gh workflow run publish.yml --ref vX.Y.Z` (not `--ref main` with a `tag=` input — that input does not exist, and dispatching against `main` would compare the package version against the literal ref name `main` and fail the check even if it were accepted). Use this to retry the *same unchanged* tagged candidate after an external or transient gate failure (a flaky Azure deploy, a PyPI outage, a runner hiccup). If the failure instead requires a code or workflow correction, fix forward on `main` and let the next Release PR cut a new version — never move or reuse a tag to make a changed commit appear to be the same release candidate.
 - **A tag exists but was never published.** A valid resting state. Re-run publish, or abandon the version and let the next release take the following number.
 - **Release PR stopped appearing.** First check that `RELEASE_PLEASE_TOKEN` has not expired. Then check for a stale `autorelease: pending` label on an already-merged Release PR — Release Please treats that as a release still in flight and will not open another. This failure is silent: the workflow still reports success.
 - **Break-glass (automation unavailable).** Bump `__version__`, match `.release-please-manifest.json`, commit, tag, and push. The tag starts the same gated workflow — never bypass it.

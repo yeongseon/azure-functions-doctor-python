@@ -106,7 +106,7 @@ them. There are no runtime advisory exceptions initially.
 
 Keep least-privilege permissions, SHA-pinned actions, PyPI OIDC, exact-artifact
 reuse, and the existing Azure certification chain. Recover a transient failure
-with `gh workflow run publish-pypi.yml --ref vX.Y.Z` against the unchanged existing
+with `gh workflow run publish.yml --ref vX.Y.Z` against the unchanged existing
 tag. A code correction requires fixing forward and a new release; never move a
 tag or bypass a failed/incomplete audit.
 

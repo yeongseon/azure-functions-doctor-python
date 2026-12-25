@@ -125,7 +125,7 @@ def test_inventory_logging_does_not_invent_secret_setting_values(
 
 
 def test_inventory_publish_tag_cannot_execute_shell_substitution(tmp_path: Path) -> None:
-    workflow = Path(".github/workflows/publish-pypi.yml").read_text()
+    workflow = Path(".github/workflows/publish.yml").read_text()
     block = workflow.split("      - name: Check if tag matches __version__\n", 1)[1]
     script = block.split("        run: |\n", 1)[1].split("\n      - name:", 1)[0]
     script = "\n".join(line[10:] for line in script.splitlines())
