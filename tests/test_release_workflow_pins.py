@@ -36,9 +36,7 @@ def test_repo_release_workflows_are_clean() -> None:
 
 
 def test_cookbook_dispatch_token_is_scoped_to_dispatch_step() -> None:
-    workflow = (_REPO_ROOT / ".github" / "workflows" / "publish-pypi.yml").read_text(
-        encoding="utf-8"
-    )
+    workflow = (_REPO_ROOT / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8")
     notify_job = workflow.split("  notify-cookbook:\n", maxsplit=1)[1]
     dispatch_step = notify_job.split(
         "      - name: Dispatch sibling-release to cookbook\n", maxsplit=1
@@ -51,7 +49,7 @@ def test_cookbook_dispatch_token_is_scoped_to_dispatch_step() -> None:
 
 def test_cookbook_dispatch_has_no_ambient_github_token_permissions() -> None:
     # Given the release workflow with a read-enabled default GITHUB_TOKEN.
-    workflow = (_REPO_ROOT / ".github/workflows/publish-pypi.yml").read_text(encoding="utf-8")
+    workflow = (_REPO_ROOT / ".github/workflows/publish.yml").read_text(encoding="utf-8")
 
     # When inspecting the dispatch-only job's explicit permission boundary.
     notify_job = workflow.split("  notify-cookbook:\n", maxsplit=1)[1]
@@ -86,13 +84,13 @@ def test_detects_missing_azure_e2e_gate() -> None:
     tiers = ", ".join(lint_mod.REQUIRED_RUNTIME_TIERS)
     joined = "build, lib-tests" + (f", {tiers}" if tiers else "")
     text = f"  publish:\n    needs: [{joined}]\n"
-    errors = lint_mod.check_publish_needs(text, "publish-pypi.yml")
+    errors = lint_mod.check_publish_needs(text, "publish.yml")
     assert any("azure-e2e" in e for e in errors)
 
 
 def test_detects_regressed_needs() -> None:
     text = "  publish:\n    needs: [build, lib-tests]\n"
-    errors = lint_mod.check_publish_needs(text, "publish-pypi.yml")
+    errors = lint_mod.check_publish_needs(text, "publish.yml")
     assert any("regressed to build+lib-tests" in e for e in errors)
 
 
@@ -103,7 +101,7 @@ def test_detects_regressed_needs() -> None:
 def test_detects_missing_runtime_tier() -> None:
     # Universal needs present but the family-required runtime tier missing.
     text = _needs()
-    errors = lint_mod.check_publish_needs(text, "publish-pypi.yml")
+    errors = lint_mod.check_publish_needs(text, "publish.yml")
     assert any("runtime tier" in e for e in errors)
 
 
@@ -113,4 +111,4 @@ def test_parses_block_style_needs() -> None:
     for item in all_needs:
         body += f"      - {item}\n"
     body += "    runs-on: ubuntu-latest\n"
-    assert lint_mod.check_publish_needs(body, "publish-pypi.yml") == []
+    assert lint_mod.check_publish_needs(body, "publish.yml") == []

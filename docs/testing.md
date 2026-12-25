@@ -122,8 +122,8 @@ The test suite runs automatically on GitHub Actions with the following configura
 | --- | --- | --- |
 | Offline tests | `make test`; the `test` and `minimum-dependencies` jobs in `ci-test.yml` | The source behaves as specified on each supported Python and at the minimum declared dependency versions, with the 95% coverage floor. No Azure, Functions host or deployed app is involved. |
 | Real host smoke | `host-smoke` in `ci-test.yml` (Python 3.11, 3.12) | The doctor passes on a minimal app, and that app starts under a real Functions host (Core Tools v4 and Azurite) and answers an HTTP request. Local emulation, not Azure. |
-| Installed-wheel CLI | the `artifact-*` jobs in `ci-test.yml`; `doctor-runtime-gate` in `publish-pypi.yml` | The built wheel installs on Python 3.11 (3.10 rejects it) and its `azure-functions-doctor` CLI runs on the example app from outside the checkout. |
-| Release-chain Azure E2E | `azure-e2e` in `publish-pypi.yml`, which runs `e2e-azure.yml`, for every release tag | The release commit's example app, which the doctor passes, deploys to a real Azure Function App and serves HTTP. |
+| Installed-wheel CLI | the `artifact-*` jobs in `ci-test.yml`; `doctor-runtime-gate` in `publish.yml` | The built wheel installs on Python 3.11 (3.10 rejects it) and its `azure-functions-doctor` CLI runs on the example app from outside the checkout. |
+| Release-chain Azure E2E | `azure-e2e` in `publish.yml`, which runs `e2e-azure.yml`, for every release tag | The release commit's example app, which the doctor passes, deploys to a real Azure Function App and serves HTTP. |
 
 ### What each lane does not prove
 
@@ -154,7 +154,7 @@ The project includes a real Azure end-to-end test workflow that deploys an actua
 ### Workflow
 
 - **File**: `.github/workflows/e2e-azure.yml`
-- **Trigger**: Manual (`workflow_dispatch`), and as the `azure-e2e` release-certification gate that `publish-pypi.yml` calls (`workflow_call`) for every release tag; there is no schedule
+- **Trigger**: Manual (`workflow_dispatch`), and as the `azure-e2e` release-certification gate that `publish.yml` calls (`workflow_call`) for every release tag; there is no schedule
 - **Infrastructure**: Linux Consumption plan (`Y1`/Dynamic) running Python 3.12, deployed by `infra/main.bicep` to the `koreacentral` region by default
 - **Note**: Linux Consumption is the legacy plan (retires 30 September 2028) and is used here only because it is the cheapest throwaway target for a short certification run
 - **Cleanup**: Resource group deleted immediately after tests (`if: always()`)

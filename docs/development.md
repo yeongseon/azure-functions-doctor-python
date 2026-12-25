@@ -87,7 +87,7 @@ make security
 | Real local Functions host smoke | CI `host-smoke` in `ci-test.yml` | Runs the installed Doctor against `tests/host_smoke`, boots that app with Core Tools and Azurite on Python 3.11 and 3.12, then probes HTTP. This proves local host behavior, not Azure deployment. |
 | Installed-wheel compatibility | CI artifact jobs in `ci-test.yml` | Builds distribution artifacts, verifies Python 3.10 rejects the wheel, and installs it on Python 3.11 to exercise the installed CLI. This is packaging/runtime evidence, not Azure certification. |
 | Live E2E tests | `make e2e-azure` (delegates to Hatch's `e2e-azure` script) | Selects both `e2e` tests with `--no-cov`; `E2E_BASE_URL` must be set or the lane stops non-zero before requests. Running locally against a supplied URL does not create a release certification record. |
-| Release-chain Azure certification | `e2e-azure.yml`, called by `publish-pypi.yml` | Deploys to real Azure, runs both live E2E tests at the release ref, and uploads the `azure-cert` record. Publication depends on this gate along with the other release gates. |
+| Release-chain Azure certification | `e2e-azure.yml`, called by `publish.yml` | Deploys to real Azure, runs both live E2E tests at the release ref, and uploads the `azure-cert` record. Publication depends on this gate along with the other release gates. |
 
 `make e2e-local` runs the same live E2E selector against
 `http://localhost:7071`; start an isolated local host before using it. It is
