@@ -3,4 +3,4 @@
 This module initializes the Azure Functions Doctor package and defines the version string.
 """
 
-__version__ = "0.23.3"
+__version__ = "0.23.4"
