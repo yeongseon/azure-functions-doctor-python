@@ -1,4 +1,11 @@
 # Changelog
+## [0.23.4](https://github.com/yeongseon/azure-functions-doctor-python/compare/v0.23.3...v0.23.4) (2026-12-25)
+
+
+### Bug Fixes
+
+* **rules:** flag logging and db decorators stacked above the binding ([#771](https://github.com/yeongseon/azure-functions-doctor-python/issues/771)) ([0e2803f](https://github.com/yeongseon/azure-functions-doctor-python/commit/0e2803f3f7869bce48e351940fe44b38b7fdf680)), closes [#708](https://github.com/yeongseon/azure-functions-doctor-python/issues/708)
+
 ## [0.23.3](https://github.com/yeongseon/azure-functions-doctor-python/compare/v0.23.2...v0.23.3) (2026-12-17)
 
 
