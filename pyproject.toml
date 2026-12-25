@@ -42,11 +42,11 @@ dev = [
     "build",
     "coverage",
     "hatch",
-    "mypy==2.4.1",
+    "mypy==2.5.0",
     "pre-commit",
     "pytest",
     "pytest-cov",
-    "ruff==0.17.6",
+    "ruff==0.17.8",
     "requests",
     "types-requests",
 ]
