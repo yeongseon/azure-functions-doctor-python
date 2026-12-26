@@ -1,7 +1,10 @@
+from copy import deepcopy
 from datetime import date
 import json
 from pathlib import Path
 import re
+import shutil
+import subprocess
 from typing import Any
 from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
@@ -93,6 +96,94 @@ def test_cli_json_output() -> None:
     )
     assert "programming_model" in data["metadata"]
     assert "target_python" in data["metadata"]
+
+
+def test_installed_cli_json_report_preserves_findings_for_unicode_paths(tmp_path: Path) -> None:
+    """The installed CLI treats a project path with spaces and Unicode as data (#703)."""
+    executable = shutil.which("azure-functions-doctor")
+    assert executable is not None, "install the project before running its CLI subprocess tests"
+
+    project_paths = (tmp_path / "ascii-project", tmp_path / "functions café app")
+    fixture_files = {
+        "function_app.py": (
+            "import azure.functions as func\n\n"
+            "app = func.FunctionApp()\n\n"
+            "@app.route(route='hello')\n"
+            "def hello(req: func.HttpRequest) -> func.HttpResponse:\n"
+            "    return func.HttpResponse('ok')\n"
+        ),
+        "host.json": '{"version":"2.0"}\n',
+        "requirements.txt": "azure-functions>=1.20,<2\n",
+    }
+    for project in project_paths:
+        project.mkdir()
+        for filename, contents in fixture_files.items():
+            (project / filename).write_text(contents, encoding="utf-8")
+
+    reports: list[dict[str, Any]] = []
+    exit_codes: list[int] = []
+    for project in project_paths:
+        result = subprocess.run(
+            [
+                executable,
+                "doctor",
+                "--path",
+                str(project),
+                "--profile",
+                "minimal",
+                "--format",
+                "json",
+            ],
+            cwd=tmp_path,
+            capture_output=True,
+            check=False,
+            encoding="utf-8",
+            timeout=30,
+        )
+        assert result.stdout.strip(), (
+            f"CLI produced no JSON for {project}: exit={result.returncode}\n{result.stderr}"
+        )
+        report = json.loads(result.stdout)
+        assert report["metadata"]["programming_model"] == "v2"
+        assert report["metadata"]["target_path"] == str(project.resolve())
+        reports.append(report)
+        exit_codes.append(result.returncode)
+
+    def finding_identity_and_status(report: dict[str, Any]) -> tuple[tuple[str, ...], ...]:
+        return tuple(
+            (
+                section["category"],
+                section["status"],
+                item["rule_id"],
+                item["status"],
+                item["severity"],
+            )
+            for section in report["results"]
+            for item in section["items"]
+        )
+
+    identities = [finding_identity_and_status(report) for report in reports]
+    assert identities[0], "minimal JSON output should contain findings to compare"
+    assert identities[0] == identities[1]
+    assert exit_codes[0] == exit_codes[1]
+
+    def normalize_project_paths(value: Any, project: Path) -> Any:
+        if isinstance(value, dict):
+            return {key: normalize_project_paths(child, project) for key, child in value.items()}
+        if isinstance(value, list):
+            return [normalize_project_paths(child, project) for child in value]
+        if isinstance(value, str):
+            return value.replace(str(project), "<PROJECT>").replace(project.as_posix(), "<PROJECT>")
+        return value
+
+    normalized_reports = []
+    for report, project in zip(reports, project_paths, strict=True):
+        normalized = deepcopy(report)
+        normalized["metadata"].pop("generated_at")
+        normalized["metadata"].pop("target_path")
+        normalized_reports.append(normalize_project_paths(normalized, project))
+
+    assert normalized_reports[0] == normalized_reports[1]
 
 
 def test_cli_verbose_output() -> None:
