@@ -149,6 +149,38 @@ def summarize(path: str) -> tuple[int, int, int]:
     return passed, warned, failed
 ```
 
+### Filter JSON findings by rule ID
+
+Use the standard-library-only
+[`filter_doctor_findings.py`](https://github.com/yeongseon/azure-functions-doctor-python/blob/main/examples/github-actions/filter_doctor_findings.py)
+example to display a selected subset of failed or warning checks. It reads a
+valid [Doctor JSON report](../json_output_contract.md) and uses the stable
+`results[].category`, `results[].items[].rule_id`, `status`, and `value`
+fields instead of matching human-facing labels or table text.
+
+Run this example from a fresh repository checkout using the deliberately broken
+sample project:
+
+```bash
+doctor_status=0
+azure-functions-doctor doctor \
+  --path examples/v2/broken-missing-host-json \
+  --profile minimal --format json --output doctor.json || doctor_status=$?
+python examples/github-actions/filter_doctor_findings.py doctor.json check_host_json || true
+exit "$doctor_status"
+```
+
+The filter prints a JSON array with the `check_host_json` failure, but the
+original report still has two required failures and Doctor exits `1`. Pass
+additional rule IDs as arguments to select more findings. An unmatched ID (or a
+selected rule that passed or was skipped) yields `[]`.
+
+This is **display-only filtering**, not suppressing a rule or replacing the
+validation gate: the filter never edits the report, and its successful exit
+does not mean Doctor passed. Preserve the original exit code so the filtered
+display cannot hide other failures. The `|| true` in the example keeps a
+display-step error from replacing Doctor's captured status.
+
 ### `jq` parser snippet
 
 ```bash
