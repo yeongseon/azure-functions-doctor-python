@@ -9,7 +9,7 @@ Azure Functions Doctor ships with examples for the **Azure Functions Python v2 p
 | HTTP trigger | `examples/v2/http-trigger` | Minimal HTTP trigger — all checks pass. |
 | Timer trigger | `examples/v2/timer-trigger` | Timer trigger with 5-minute CRON schedule. |
 | Multi-trigger | `examples/v2/multi-trigger` | HTTP + Timer + Queue triggers in one app. |
-| Blueprint | `examples/v2/blueprint` | Modular app using `func.Blueprint`. |
+| Blueprint | [`examples/v2/blueprint`](v2/blueprint/README.md#diagnose-offline) | Modular app using `func.Blueprint`, with an offline static-scan walkthrough. |
 | Flex Consumption | `examples/v2/flex-consumption` | Healthy Flex Consumption app: runtime config, app settings, deployment storage and dev-storage checks all pass. |
 
 The HTTP, timer, multi-trigger and blueprint examples each include (the Flex Consumption example is leaner: no `.funcignore` or `.gitignore`, and it adds `main.json`):
