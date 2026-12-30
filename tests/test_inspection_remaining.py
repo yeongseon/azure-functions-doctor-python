@@ -23,20 +23,63 @@ from azure_functions_doctor.inspection_gaps import collect_inspection_gaps
 from azure_functions_doctor.target_resolver import _resolve_func_core_tools
 
 
-@pytest.mark.parametrize(
-    "kind", ["dev_storage_connection", "linux_fx_version", "host_json_version"]
-)
+@pytest.mark.parametrize("kind", ["dev_storage_connection", "linux_fx_version"])
 def test_rule_refuses_oversized_file_visibly(
     tmp_path: Path,
-    kind: Literal["dev_storage_connection", "linux_fx_version", "host_json_version"],
+    kind: Literal["dev_storage_connection", "linux_fx_version"],
 ) -> None:
     # Given an oversized, otherwise readable inspected file.
-    target = tmp_path / ("host.json" if kind == "host_json_version" else "main.bicep")
+    target = tmp_path / "main.bicep"
     target.write_text(" " * (inspection.MAX_FILE_BYTES + 1))
     # When the real rule runs.
     result = HandlerRegistry().handle({"type": kind}, tmp_path)
     # Then refusal is visible rather than a clean pass/skip.
     assert "not inspected" in result["detail"]
+
+
+@pytest.mark.parametrize("boundary", ["bytes", "depth"])
+@pytest.mark.parametrize("offset", [-1, 0, 1], ids=["below", "at", "above"])
+def test_host_json_version_inspection_boundaries(
+    tmp_path: Path, boundary: Literal["bytes", "depth"], offset: int
+) -> None:
+    # Valid JSON isolates the documented 4 MiB / 100-level inspection limits.
+    target = tmp_path / "host.json"
+    if boundary == "bytes":
+        size = 4 * 1024 * 1024 + offset
+        prefix = b'{"version":"2.0","padding":"'
+        suffix = b'"}'
+        with target.open("wb") as stream:
+            stream.write(prefix)
+            remaining = size - len(prefix) - len(suffix)
+            while remaining:
+                chunk = min(remaining, 64 * 1024)
+                stream.write(b"x" * chunk)
+                remaining -= chunk
+            stream.write(suffix)
+        assert target.stat().st_size == size
+    else:
+        # The surrounding object contributes one of the nesting levels.
+        nested = 100 + offset - 1
+        target.write_text(
+            '{"version":"2.0","nested":' + "[" * nested + "0" + "]" * nested + "}",
+            encoding="utf-8",
+        )
+
+    result = HandlerRegistry().handle({"type": "host_json_version"}, tmp_path)
+    if offset <= 0:
+        assert result["status"] == "pass"
+        assert '"2.0"' in result["detail"]
+        assert "not inspected" not in result["detail"]
+    else:
+        assert result["status"] == "fail"
+        assert "not inspected" in result["detail"]
+        assert "Fix: use a regular UTF-8 file" in result["detail"]
+        assert any(
+            location["file"] == "host.json"
+            and location["line"] == 1
+            and "inspection limits" in str(location["message"])
+            for location in result["locations"]
+        )
 
 
 def test_flex_json_reader_refuses_symlink(tmp_path: Path) -> None:
