@@ -249,6 +249,10 @@ jq -r '.results[] as $s | $s.items[] | "[\($s.category)] \(.status) - \(.label):
 - Treat `hint` and `hint_url` as optional display enrichments
 - Avoid coupling logic to `title` formatting
 
+For an executable example that selects warnings and failures by stable
+`rule_id` values without changing validation, see
+[Filter JSON findings by rule ID](examples/ci_integration.md#filter-json-findings-by-rule-id).
+
 ## Common parser mistakes
 
 - Assuming warnings fail builds
